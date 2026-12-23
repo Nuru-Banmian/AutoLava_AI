@@ -152,6 +152,30 @@ describe("SystemStatusPanel", () => {
     expect(screen.getByText("最近备份任务结果").parentElement).toHaveTextContent("暂无记录");
   });
 
+  it.each([
+    ["not_configured", "未启用"],
+    ["pending", "等待下次自动备份"],
+    ["failed", "上传失败"],
+    ["success", "上传成功"],
+    ["not_attempted", "本地备份失败，未上传"],
+  ])("shows the Baidu upload result separately (%s)", async (status, label) => {
+    mockStatus();
+    server.use(http.get("/api/admin/diagnostics", () => HttpResponse.json({
+      local_snapshot: "success",
+      baidu_backup: status,
+      latest_tasks: { sqlite_backup_baidu: { status, finished_at: "2026-07-16T01:05:00Z" } },
+    })));
+    renderStatus();
+    const row = (await screen.findByText("百度网盘自动备份")).parentElement;
+    expect(row).toHaveTextContent(label);
+    expect(screen.getByText("本地快照").parentElement).toHaveTextContent("已验证");
+    if (status === "failed" || status === "not_attempted") {
+      expect(screen.getByRole("alert")).toHaveTextContent("最近一次百度网盘备份未完成");
+      expect(screen.queryByText("运行正常")).not.toBeInTheDocument();
+    }
+    if (status === "success") expect(row).toHaveTextContent(/UTC.*01:05/);
+  });
+
   it("keeps system state and unresolved alerts in separately named regions", async () => {
     mockStatus();
     renderStatus();

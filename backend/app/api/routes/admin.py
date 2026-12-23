@@ -46,6 +46,7 @@ from app.schemas.income_config import IncomeCategoryResponse, IncomeCategoryVers
 from app.services.owner import owner_username
 from app.services.sqlite_backup import latest_valid_backup_at
 from app.services.backup_restore import restore_drill_status
+from app.services.baidu_backup import BaiduBackup
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 UsersManager = Annotated[User, Depends(require_capability("users.manage"))]
@@ -343,9 +344,17 @@ async def list_task_logs(session: Session, actor: StoresManager) -> list[dict[st
 
 @router.get("/diagnostics", dependencies=[Depends(require_final_admin)])
 async def diagnostics(session: Session) -> dict[str, Any]:
-    latest_backup = await asyncio.to_thread(latest_valid_backup_at, get_settings().backup_directory)
+    settings = get_settings()
+    latest_backup = await asyncio.to_thread(latest_valid_backup_at, settings.backup_directory)
+    baidu_status = "not_configured"
+    configured_at = None
+    if settings.environment.lower() == "production":
+        try:
+            configured_at = BaiduBackup(settings.baidu_backup_root).configured_at()
+        except OSError:
+            baidu_status = "failed"
     latest_tasks = {}
-    for task_type in ("weather_refresh", "sqlite_backup", "sqlite_backup_copy"):
+    for task_type in ("weather_refresh", "sqlite_backup", "sqlite_backup_copy", "sqlite_backup_baidu"):
         task = await session.scalar(
             select(ScheduledTaskLog)
             .where(ScheduledTaskLog.task_type == task_type)
@@ -360,18 +369,24 @@ async def diagnostics(session: Session) -> dict[str, Any]:
                 "finished_at": trusted_utc(task.finished_at, task.timestamp_contract),
             }
         )
+        if task_type == "sqlite_backup_baidu" and configured_at is not None:
+            # A previous directory's result does not confirm a newly configured target.
+            baidu_status = "pending"
+            if task and task.started_at >= configured_at.replace(tzinfo=None):
+                baidu_status = task.status
     return {
         "latest_valid_local_backup_at": latest_backup,
+        "baidu_backup": baidu_status,
         "local_snapshot": "success" if latest_backup is not None else "no_valid_backup",
         "offsite_copy": (
             "not_configured"
-            if not get_settings().backup_ssh_host
+            if not settings.backup_ssh_host
             else latest_tasks["sqlite_backup_copy"]["status"]
             if latest_tasks["sqlite_backup_copy"]
             else "not_attempted"
         ),
         "isolated_restore": await asyncio.to_thread(
-            restore_drill_status, get_settings().backup_restore_report_file
+            restore_drill_status, settings.backup_restore_report_file
         ),
         "latest_tasks": latest_tasks,
     }

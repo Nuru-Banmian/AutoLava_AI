@@ -7,10 +7,19 @@ import { dashboardKey } from "@/lib/user-api";
 import { useAuth } from "@/auth/AuthProvider";
 
 type ParsedTimestamp = { value: string; epoch: number };
+const baiduLabels = {
+  not_configured: "未启用",
+  pending: "已启用，等待下次自动备份",
+  not_attempted: "本地备份失败，未上传",
+  failed: "上传失败，请检查网盘授权、空间和网络",
+  success: "上传成功",
+};
+
 type Diagnostics = {
   latest_valid_local_backup_at: string | null;
   local_snapshot: "success" | "no_valid_backup";
   offsite_copy: "not_configured";
+  baidu_backup?: keyof typeof baiduLabels;
   isolated_restore: "not_verified";
   latest_tasks: Record<string, { status: string; finished_at: string | null } | null>;
 };
@@ -84,6 +93,8 @@ export function SystemStatusPanel() {
     || parseTimestamp(task.created_at) === null
     || (task.finished_at !== null && parseTimestamp(task.finished_at) === null));
   const hasUnresolvedError = unresolvedAlerts.some((alert) => alert.level.toLowerCase() === "error");
+  const baidu = globalAccess ? diagnostics.data?.baidu_backup : undefined;
+  const baiduTime = parseTimestamp(diagnostics.data?.latest_tasks.sqlite_backup_baidu?.finished_at);
   const latestWeatherFailed = latestWeather !== null && latestWeather.task.status.toLowerCase() !== "success";
   const loading = stores.isPending || alerts.isPending || taskLogs.isPending || (globalAccess && diagnostics.isPending) || dashboardQueries.some((query) => query.isPending);
   const failed = stores.isError || alerts.isError || taskLogs.isError || (globalAccess && diagnostics.isError) || dashboardQueries.some((query) => query.isError);
@@ -96,8 +107,9 @@ export function SystemStatusPanel() {
   let summary: ReactNode;
   if (loading) summary = <p role="status">正在获取系统状态…</p>;
   else if (failed) summary = <p role="alert" className="text-destructive">状态暂时无法获取，请稍后重试</p>;
-  else if (empty) summary = <p role="status">暂无可用状态数据</p>;
   else if (hasUnresolvedError) summary = <p role="alert" className="text-destructive">系统存在未解决错误</p>;
+  else if (baidu === "failed" || baidu === "not_attempted") summary = <p role="alert" className="text-destructive">最近一次百度网盘备份未完成</p>;
+  else if (empty) summary = <p role="status">暂无可用状态数据</p>;
   else if (!complete) summary = <p role="status">状态数据不完整</p>;
   else if (latestWeatherFailed) summary = <p role="alert" className="text-destructive">最近天气任务未成功</p>;
   else summary = <p role="status" className="text-emerald-700">运行正常</p>;
@@ -112,6 +124,14 @@ export function SystemStatusPanel() {
         {globalAccess && <>
         <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">最近有效本地备份</dt><dd className="tabular-nums">{formatTimestamp(parseTimestamp(diagnostics.data?.latest_valid_local_backup_at))}</dd></div>
         <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">本地快照</dt><dd>{diagnostics.data?.local_snapshot === "success" ? "已验证" : "无有效备份"}</dd></div>
+        <div className="min-w-0 space-y-1 sm:col-span-2">
+          <dt className="text-muted-foreground">百度网盘自动备份</dt>
+          <dd>
+            {baidu ? baiduLabels[baidu] : "暂无记录"}
+            {baiduTime && baidu && baidu !== "not_configured" && baidu !== "pending" &&
+              <span className="tabular-nums"> · {formatTimestamp(baiduTime)}</span>}
+          </dd>
+        </div>
         <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">异机复制</dt><dd>未配置</dd></div>
         <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">隔离恢复</dt><dd>未验证</dd></div>
         <div className="min-w-0 space-y-1"><dt className="text-muted-foreground">最近天气任务结果</dt><dd>{diagnostics.data?.latest_tasks.weather_refresh?.status ?? "暂无记录"}</dd></div>

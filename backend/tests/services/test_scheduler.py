@@ -18,6 +18,7 @@ from app.models.identity import Store, User
 from app.models.ledger import StoreDailyRecord
 from app.models.operations import ScheduledTaskLog
 from app.services.briefing import BriefingService
+from app.services.baidu_backup import BaiduBackup
 from app.services.scheduler import (
     BackgroundRefreshScheduler,
     DailyScheduler,
@@ -258,6 +259,49 @@ async def test_failed_offsite_copy_keeps_local_backup_and_reports_separate_failu
     assert {row.task_type: row.status for row in rows} == {
         "sqlite_backup": "success", "sqlite_backup_copy": "failed"}
     assert all("secret" not in (row.message or "") for row in rows)
+
+
+@pytest.mark.parametrize("outcome", ["success", "failed", "not_attempted", "disabled"])
+async def test_automatic_baidu_upload_is_independent_of_local_backup_and_retention(
+    tmp_path, monkeypatch, outcome, caplog
+) -> None:
+    await _reset_database()
+    source = tmp_path / "source.sqlite3"
+    if outcome != "not_attempted":
+        with closing(sqlite3.connect(source)) as db:
+            db.execute("CREATE TABLE marker (id INTEGER)")
+    drive = BaiduBackup(tmp_path)
+    order = []
+
+    def transfer(self, snapshot):
+        order.append(snapshot)
+        if outcome == "failed":
+            raise RuntimeError("secret-token")
+
+    async def retain(_session, _now):
+        order.append("retention")
+
+    monkeypatch.setattr(BaiduBackup, "upload", transfer)
+    monkeypatch.setattr("app.services.scheduler.prune_operational_rows", retain)
+    callback = make_sqlite_maintenance_callback(
+        async_session_factory, source=source, destination=tmp_path / "local",
+        timezone=ZoneInfo("Europe/Rome"), baidu=drive,
+        clock=lambda: datetime(2026, 7, 19, 1, tzinfo=UTC),
+    )
+    if outcome != "disabled":
+        drive.target.write_text("AutoLava")
+    await callback()
+    snapshot = tmp_path / "local" / "autolava-20260719.sqlite3"
+    assert snapshot.exists() == (outcome != "not_attempted")
+    assert order == ([snapshot, "retention"] if outcome in {"success", "failed"} else ["retention"])
+    async with async_session_factory() as session:
+        rows = (await session.scalars(select(ScheduledTaskLog))).all()
+    expected = {"sqlite_backup": "failed" if outcome == "not_attempted" else "success"}
+    if outcome != "disabled":
+        expected["sqlite_backup_baidu"] = outcome
+    assert {row.task_type: row.status for row in rows} == expected
+    assert "secret-token" not in caplog.text
+    assert all("secret-token" not in row.message for row in rows)
 
 
 @pytest.mark.parametrize("manual_weather", ["用户手工天气", None])
