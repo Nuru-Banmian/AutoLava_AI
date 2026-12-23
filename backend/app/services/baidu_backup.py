@@ -89,9 +89,12 @@ class BaiduBackup:
             raise RuntimeError("Baidu upload failed")
         payload = json.loads(result.stdout)
         data = payload.get("data") or {}
-        saved = data.get("saved_path") or data.get("remote_path") or ""
+        # remote_path uses the API root, saved_path is localized for display.
+        saved = data.get("remote_path") or data.get("saved_path") or ""
         # bdpan can preserve an existing file by renaming the new one.
-        actual = PurePosixPath(saved.removeprefix("/apps/bdpan/"))
+        actual = PurePosixPath(
+            saved.removeprefix("/apps/bdpan/").removeprefix("我的应用数据/bdpan/")
+        )
         if (
             payload.get("code") != 0
             or data.get("action") not in ("created", "unchanged", "renamed")

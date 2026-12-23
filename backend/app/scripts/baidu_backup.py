@@ -93,6 +93,30 @@ def login(drive: BaiduBackup) -> None:
         raise SystemExit("未确认百度网盘授权，请检查网络和授权状态后重新运行。")
 
 
+def ensure_directory(drive: BaiduBackup, directory: str) -> None:
+    # bdpan 3.9 can exit zero for a missing path and return a JSON error object.
+    # A successful ls returns a list, including for an empty folder.
+    def accessible(path: str) -> bool:
+        result = drive.run("ls", path, "--limit", "1")
+        if result.returncode:
+            return False
+        entries = json.loads(result.stdout)
+        if not isinstance(entries, list):
+            return False
+        return not any(
+            item.get("path") == f"/apps/bdpan/{path}" and not item.get("isdir")
+            for item in entries
+        )
+
+    parent = ""
+    for part in check_directory(directory).split("/"):
+        parent = f"{parent}/{part}" if parent else part
+        if not accessible(parent):
+            drive.run("mkdir", parent)
+            if not accessible(parent):
+                raise SystemExit("无法确认网盘目录，请检查目录名、权限和网络后重新运行。")
+
+
 def setup(drive: BaiduBackup, directory: str) -> None:
     check_directory(directory)
     print(f"自动备份目标为 我的应用数据/bdpan/{directory}")
@@ -102,10 +126,7 @@ def setup(drive: BaiduBackup, directory: str) -> None:
     drive.root.mkdir(mode=0o700, parents=True, exist_ok=True)
     install(drive)
     login(drive)
-    if drive.run("ls", directory, "--limit", "1").returncode != 0:
-        drive.run("mkdir", directory)
-        if drive.run("ls", directory, "--limit", "1").returncode != 0:
-            raise SystemExit("无法确认网盘目录，请检查目录名、权限和网络后重新运行。")
+    ensure_directory(drive, directory)
     with tempfile.TemporaryDirectory(dir=drive.root) as staging:
         target = Path(staging) / "directory.txt"
         target.write_text(directory, encoding="utf-8")

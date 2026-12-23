@@ -14,6 +14,10 @@ def result(code, **data):
     return subprocess.CompletedProcess([], code, json.dumps({"code": code, "data": data}).encode())
 
 
+MISSING = subprocess.CompletedProcess([], 0, b'{"code":1,"data":null,"error":"-9"}')
+EMPTY = subprocess.CompletedProcess([], 0, b"[]")
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -43,9 +47,12 @@ def test_setup_confirms_login_and_creates_missing_folder_without_upload(tmp_path
             result(2, status="confirmation_required", message="Confirm"),
             result(2, status="authorization_required", auth_url="https://pan.baidu.com/test"),
             result(0, status="authenticated"),
-            result(1),
+            MISSING,
             result(0),
-            subprocess.CompletedProcess([], 0, b"[]"),
+            EMPTY,
+            MISSING,
+            result(0),
+            EMPTY,
         ]
     )
     monkeypatch.setattr(BaiduBackup, "run", commands)
@@ -57,12 +64,20 @@ def test_setup_confirms_login_and_creates_missing_folder_without_upload(tmp_path
         "ls",
         "mkdir",
         "ls",
+        "ls",
+        "mkdir",
+        "ls",
+    ]
+    assert [c.args[1] for c in commands.call_args_list if c.args[0] == "mkdir"] == [
+        "AutoLava",
+        cli.DEFAULT_FOLDER,
     ]
     assert commands.call_args_list[1].args[-1] == "--auth-confirmed"
     assert drive.target.read_text(encoding="utf-8") == cli.DEFAULT_FOLDER
 
 
-def test_setup_does_not_replace_target_if_directory_unavailable(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failure", [result(1), MISSING])
+def test_setup_does_not_replace_target_if_directory_unavailable(tmp_path, monkeypatch, failure):
     drive = BaiduBackup(tmp_path)
     drive.target.write_text("Existing")
     monkeypatch.setattr(cli, "install", lambda drive: None)
@@ -73,15 +88,22 @@ def test_setup_does_not_replace_target_if_directory_unavailable(tmp_path, monkey
         Mock(
             side_effect=[
                 result(0, status="authenticated"),
+                failure,
                 result(1),
-                result(1),
-                result(1),
+                failure,
             ]
         ),
     )
     with pytest.raises(SystemExit, match="目录"):
         cli.setup(drive, "Other")
     assert drive.target.read_text() == "Existing"
+
+
+def test_existing_directories_only_need_readback(tmp_path, monkeypatch):
+    commands = Mock(side_effect=[EMPTY, EMPTY])
+    monkeypatch.setattr(BaiduBackup, "run", commands)
+    cli.ensure_directory(BaiduBackup(tmp_path), cli.DEFAULT_FOLDER)
+    assert [c.args[0] for c in commands.call_args_list] == ["ls", "ls"]
 
 
 def test_setup_cancellation_never_requests_authorization(tmp_path, monkeypatch):
@@ -114,7 +136,16 @@ def test_upload_only_verified_snapshot_to_chinese_directory(tmp_path, snapshot, 
     directory = "门店 A/数据库备份"
     drive.target.write_text(directory, encoding="utf-8")
     remote = f"{directory}/{snapshot.name}"
-    run = Mock(return_value=result(0, action="created", saved_path=f"/apps/bdpan/{remote}"))
+    run = Mock(
+        return_value=result(
+            0,
+            action="created",
+            saved_path=f"我的应用数据/bdpan/{remote}",
+            remote_path=f"/apps/bdpan/{remote}",
+            verification="metadata",
+            content_verified=False,
+        )
+    )
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(BaiduBackup, "verify_binary", lambda self: None)
     drive.upload(snapshot)
