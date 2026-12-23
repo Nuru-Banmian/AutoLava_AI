@@ -203,6 +203,8 @@ Compose 默认将 Web 绑定到 `127.0.0.1:80`。配置同机 HTTPS 反向代理
 - 数据库：`/data/autolava.sqlite3`。
 - 自动备份：`/data/backups`，保留最近三天的有效备份。
 
+生产服务器可选用[百度网盘自动备份](docs/operations/baidu-backup.md)。部署包含该功能的新版本后，在服务器的 Compose 目录运行 `docker compose exec autolava-api python -m app.scripts.baidu_backup setup`，按提示授权并自动建目录。只有自动备份会上传，手动下载仍只保存到本机。主管理员可在「更多 → 系统状态」查看上传结果。
+
 应用没有恢复入口。仓库提供运维用的 [备份复制工具](backend/app/services/backup_copy.py) 和 [隔离恢复工具](backend/app/services/backup_restore.py)，用于复制已验证备份及在独立目录检查恢复结果。
 
 需要手动恢复生产数据库时，先停止 API，再用验证过的备份替换主数据库，移除旧的 `autolava.sqlite3-wal` 和 `autolava.sqlite3-shm` 文件，最后启动 API。不能直接替换正在使用的 SQLite 文件。

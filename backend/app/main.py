@@ -18,6 +18,7 @@ from app.api.routes.dashboard import RefreshLimiter
 from app.core.config import get_settings
 from app.core.database import async_session_factory, engine
 from app.services.backup_copy import SshBackupDestination
+from app.services.baidu_backup import BaiduBackup
 from app.services.scheduler import (
     BackgroundRefreshScheduler,
     DailyScheduler,
@@ -77,6 +78,7 @@ def create_app(
                 destination=settings.backup_directory,
                 timezone=maintenance_timezone,
                 copy_destination=copy_destination,
+                baidu=BaiduBackup(settings.baidu_backup_root),
             ),
             timezone=maintenance_timezone,
             hour=3,

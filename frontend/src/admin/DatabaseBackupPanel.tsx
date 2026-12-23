@@ -39,7 +39,7 @@ export function DatabaseBackupPanel() {
       <div className="space-y-2">
         <h2 className="text-lg font-semibold" id="database-backup-title">数据库备份</h2>
         <p className="text-sm leading-6 text-muted-foreground">
-          生成当前数据库的一致快照，用于离线保管。
+          手动下载当前数据库的完整快照，用于离线保管。手动下载不会上传到百度网盘。
         </p>
       </div>
       <AlertDialog>

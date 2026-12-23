@@ -20,6 +20,7 @@ from app.services.briefing import BriefingService
 from app.services.operations_retention import prune_operational_rows
 from app.services.sqlite_backup import backup_sqlite
 from app.services.backup_copy import SshBackupDestination, copy_verified_snapshot
+from app.services.baidu_backup import BaiduBackup
 from app.services.weather import FrozenWeatherLocation, WeatherResult, WeatherService, is_valid_weather_result
 
 
@@ -173,8 +174,21 @@ def make_sqlite_maintenance_callback(
     destination: Path,
     timezone: ZoneInfo,
     copy_destination: SshBackupDestination | None = None,
+    baidu: BaiduBackup | None = None,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Callable[[], Awaitable[None]]:
+    async def record(task_type: str, status: str, message: str, started_at: datetime) -> None:
+        try:
+            async with session_factory() as session:
+                async with sqlite_short_write(session):
+                    session.add(ScheduledTaskLog(
+                        store_id=None, task_type=task_type, status=status, message=message,
+                        retry_count=0, started_at=started_at, finished_at=_utc_naive(clock()),
+                        created_at=started_at, timestamp_contract=UTC_TIMESTAMP_CONTRACT,
+                    ))
+        except Exception as error:
+            logger.error("task=%s_log result=failed error_type=%s", task_type, type(error).__name__)
+
     async def maintain() -> None:
         started_clock = monotonic()
         started_value = clock()
@@ -193,49 +207,32 @@ def make_sqlite_maintenance_callback(
         except Exception as error:
             status = "failed"
             message = _safe_backup_error(error)
-        finished_at = _utc_naive(clock())
         duration_ms = round((monotonic() - started_clock) * 1000)
         logger.info("task=sqlite_backup store_id=none result=%s duration_ms=%d", status, duration_ms)
+        await record("sqlite_backup", status, message, started_at)
 
-        copy_status = "not_attempted" if snapshot is None else "failed"
-        if snapshot is not None and copy_destination is not None:
-            try:
-                await asyncio.to_thread(copy_verified_snapshot, snapshot, copy_destination)
-                copy_status = "success"
-            except Exception as error:
-                logger.error("task=sqlite_backup_copy result=failed error_type=%s", type(error).__name__)
+        async def copy(task_type: str, transfer: Callable[[Path], object]) -> None:
+            copy_started = _utc_naive(clock())
+            outcome = "not_attempted"
+            if snapshot is not None:
+                try:
+                    await asyncio.to_thread(transfer, snapshot)
+                    outcome = "success"
+                except Exception as error:
+                    outcome = "failed"
+                    logger.error("task=%s result=failed error_type=%s", task_type, type(error).__name__)
+            await record(task_type, outcome, f"SQLite backup copy {outcome}", copy_started)
+
         if copy_destination is not None:
+            await copy("sqlite_backup_copy", lambda path: copy_verified_snapshot(path, copy_destination))
+        if baidu is not None:
             try:
-                async with session_factory() as session:
-                    async with sqlite_short_write(session):
-                        session.add(ScheduledTaskLog(
-                            store_id=None, task_type="sqlite_backup_copy",
-                            status=copy_status, message=f"SQLite backup copy {copy_status}",
-                            retry_count=0, started_at=started_at,
-                            finished_at=_utc_naive(clock()), created_at=started_at,
-                            timestamp_contract=UTC_TIMESTAMP_CONTRACT,
-                        ))
-            except Exception as error:
-                logger.error("task=sqlite_backup_copy_log result=failed error_type=%s", type(error).__name__)
-
-        try:
-            async with session_factory() as session:
-                async with sqlite_short_write(session):
-                    session.add(
-                        ScheduledTaskLog(
-                            store_id=None,
-                            task_type="sqlite_backup",
-                            status=status,
-                            message=message,
-                            retry_count=0,
-                            started_at=started_at,
-                            finished_at=finished_at,
-                            created_at=started_at,
-                            timestamp_contract=UTC_TIMESTAMP_CONTRACT,
-                        )
-                    )
-        except Exception as error:
-            logger.error("task=sqlite_backup_log result=failed error_type=%s", type(error).__name__)
+                configured = baidu.configured_at()
+            except OSError:
+                await record("sqlite_backup_baidu", "failed", "Baidu configuration unavailable", started_at)
+            else:
+                if configured is not None:
+                    await copy("sqlite_backup_baidu", baidu.upload)
 
         retention_now = _utc_naive(clock())
         try:

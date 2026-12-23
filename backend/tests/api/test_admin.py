@@ -78,6 +78,33 @@ async def test_alerts_and_task_logs_remain_admin_only(
     assert (await auth_client.get("/api/admin/diagnostics")).status_code == 403
 
 
+async def test_baidu_diagnostics_hide_paths_and_separate_upload_status(
+    admin_client, db_session, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("AUTOLAVA_DATABASE_PATH", str(tmp_path / "database.sqlite3"))
+    monkeypatch.setenv("AUTOLAVA_BACKUP_DIRECTORY", str(tmp_path / "backups"))
+    monkeypatch.setenv("AUTOLAVA_ENVIRONMENT", "production")
+    get_settings.cache_clear()
+    url = "/api/admin/diagnostics"
+    assert (await admin_client.get(url)).json()["baidu_backup"] == "not_configured"
+    root = get_settings().baidu_backup_root
+    root.mkdir()
+    (root / "directory.txt").write_text("private-directory")
+    assert (await admin_client.get(url)).json()["baidu_backup"] == "pending"
+    now = datetime.now(UTC).replace(tzinfo=None) + timedelta(seconds=1)
+    db_session.add(ScheduledTaskLog(
+        task_type="sqlite_backup_baidu", status="failed", started_at=now, finished_at=now,
+        message="no-token-in-diagnostics", retry_count=0,
+    ))
+    response = await admin_client.get(url)
+    assert response.json()["baidu_backup"] == "failed"
+    assert "private-directory" not in response.text
+    assert "no-token-in-diagnostics" not in response.text
+    updated = (now.replace(tzinfo=UTC) + timedelta(minutes=1)).timestamp()
+    os.utime(root / "directory.txt", (updated, updated))
+    assert (await admin_client.get(url)).json()["baidu_backup"] == "pending"
+
+
 async def test_diagnostics_distinguish_verified_local_backup_from_unconfigured_copy(
     admin_client, db_session, store_factory, tmp_path, monkeypatch
 ) -> None:

@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     agent_output_chars: int = Field(default=16000, ge=1, le=32000)
     agent_output_tokens: int = Field(default=4096, ge=1, le=8192)
 
+    @property
+    def baidu_backup_root(self) -> Path:
+        return self.database_path.parent / ".baidu-backup"
+
     @model_validator(mode="after")
     def validate_production_settings(self) -> "Settings":
         if self.environment.lower() != "production":

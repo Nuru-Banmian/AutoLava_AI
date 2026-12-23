@@ -2,6 +2,7 @@ import re
 import sqlite3
 import tempfile
 from contextlib import closing
+from unittest.mock import Mock
 
 import pytest
 
@@ -81,6 +82,11 @@ async def test_final_admin_downloads_a_verified_snapshot_without_touching_schedu
     monkeypatch.setenv("AUTOLAVA_DATABASE_PATH", str(source))
     monkeypatch.setenv("AUTOLAVA_BACKUP_DIRECTORY", str(scheduled_backups))
     get_settings.cache_clear()
+    drive_root = get_settings().baidu_backup_root
+    drive_root.mkdir()
+    (drive_root / "directory.txt").write_text("AutoLava", encoding="utf-8")
+    upload = Mock()
+    monkeypatch.setattr("app.services.baidu_backup.BaiduBackup.upload", upload)
     await user_factory(
         username="configured-final-admin",
         password="secret123",
@@ -99,6 +105,7 @@ async def test_final_admin_downloads_a_verified_snapshot_without_touching_schedu
         source_connection.close()
 
     assert response.status_code == 200
+    upload.assert_not_called()
     disposition = response.headers["content-disposition"]
     assert re.fullmatch(
         r'attachment; filename="autolava-backup-\d{8}-\d{6}\.sqlite3"',
