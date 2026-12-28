@@ -13,6 +13,7 @@ import app.models.identity  # noqa: F401
 import app.models.agent  # noqa: F401
 import app.models.ledger  # noqa: F401
 import app.models.operations  # noqa: F401
+import app.models.settlement  # noqa: F401
 
 config = context.config
 

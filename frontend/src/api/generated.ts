@@ -727,6 +727,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dashboard/{store_id}/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reminders */
+        get: operations["get_reminders_api_dashboard__store_id__reminders_get"];
+        /** Update Reminder */
+        put: operations["update_reminder_api_dashboard__store_id__reminders_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/database/{store_id}/export.xlsx": {
         parameters: {
             query?: never;
@@ -2139,6 +2157,36 @@ export interface components {
          * @enum {string}
          */
         RecordWeather: "晴" | "少云" | "多云" | "阴" | "雾" | "冻雾" | "小毛毛雨" | "毛毛雨" | "大毛毛雨" | "小冻毛毛雨" | "冻毛毛雨" | "小雨" | "中雨" | "大雨" | "小冻雨" | "冻雨" | "小雪" | "中雪" | "大雪" | "雪粒" | "小阵雨" | "阵雨" | "大阵雨" | "小阵雪" | "大阵雪" | "雷雨" | "雷雨伴小冰雹" | "雷雨伴大冰雹";
+        /** Reminder */
+        Reminder: {
+            /** Amount */
+            amount?: number | null;
+            /** Company */
+            company?: string | null;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Ignored */
+            ignored: boolean;
+            /** Invoice Id */
+            invoice_id?: number | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "missing" | "unreported" | "invoice";
+        };
+        /** ReminderChoice */
+        ReminderChoice: {
+            /** Ignored */
+            ignored: boolean;
+            /** Key */
+            key: string;
+        };
         /** RevisionBody */
         RevisionBody: {
             /** Revision */
@@ -4185,6 +4233,74 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DashboardCardResponse"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reminders_api_dashboard__store_id__reminders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reminder"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_reminder_api_dashboard__store_id__reminders_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

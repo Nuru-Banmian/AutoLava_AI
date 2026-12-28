@@ -135,6 +135,7 @@ EXPECTED_TABLES = {
     "system_alerts",
     "settlement_companies",
     "settlement_records",
+    "ignored_reminders",
     "settlement_audit_events",
     "agent_conversations",
     "agent_messages",
@@ -412,7 +413,7 @@ def test_applied_revision_0004_upgrades_without_losing_existing_data(tmp_path: P
 
     with closing(sqlite3.connect(database_path)) as connection:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            "0032",
+            "0033_home_reminders",
         )
         assert connection.execute("SELECT username FROM users").fetchall() == [
             ("existing-admin",)
@@ -608,7 +609,7 @@ def test_reused_legacy_revision_0010_upgrades_to_new_agent_schema(
 
     with closing(sqlite3.connect(database_path)) as connection:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            "0032",
+            "0033_home_reminders",
         )
         tables = {
             name

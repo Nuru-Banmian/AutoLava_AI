@@ -8,6 +8,7 @@ from app.api.routes.charts import router as charts_router
 from app.api.routes.database import router as database_router
 from app.api.routes.dashboard import router as dashboard_router
 from app.api.routes.ledger import router as ledger_router
+from app.api.routes.reminders import router as reminders_router
 from app.api.routes.settlement import router as settlement_router
 from app.api.routes.income_config import router as income_config_router
 from app.api.routes.user_income_config import router as user_income_config_router
@@ -24,3 +25,4 @@ api_router.include_router(ledger_router)
 api_router.include_router(settlement_router)
 api_router.include_router(database_router)
 api_router.include_router(dashboard_router)
+api_router.include_router(reminders_router)

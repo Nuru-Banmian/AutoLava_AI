@@ -102,7 +102,7 @@ async def test_upgrade_repairs_early_0028_without_resetting_permissions(tmp_path
         assert db.execute("SELECT creator_id FROM users WHERE id=30").fetchone() == (
             20 if early_0028 else 10,
         )
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("0032",)
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("0033_home_reminders",)
         assert db.execute("SELECT creator_id FROM users WHERE id IN (10,20)").fetchall() == [
             (None,),
             (None,),

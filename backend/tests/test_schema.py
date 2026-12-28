@@ -26,6 +26,7 @@ def test_final_tables_are_registered() -> None:
         "system_alerts",
         "settlement_companies",
         "settlement_records",
+        "ignored_reminders",
         "settlement_audit_events",
         "agent_conversations",
         "agent_messages",
