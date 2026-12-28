@@ -24,7 +24,7 @@ function ReminderLink({ item, storeId }: { item: Reminder; storeId: number }) {
   const subtitle = invoice ? `${month} · 待到账 · #${item.invoice_id}` : item.kind === "missing" ? "补记当天台账" : "可保留未统计状态";
   return <Link className="wb-task-link" to={invoice ? `/settlements?month=${month}&store=${storeId}` : `/ledger?date=${item.date}`}>
     <span className={`wb-symbol ${item.kind}`}><Icon size={18} /></span>
-    <span><b>{label(item)}</b><small>{subtitle}</small></span>
+    <span><b>{invoice ? <><span className="wb-company" title={item.company ?? undefined}>{item.company}</span> · {formatWholeEuro(item.amount ?? null)}</> : label(item)}</b><small>{subtitle}</small></span>
     <ChevronRight size={15} aria-hidden />
   </Link>;
 }

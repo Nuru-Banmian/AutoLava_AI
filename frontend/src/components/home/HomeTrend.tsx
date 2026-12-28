@@ -41,13 +41,14 @@ function axisStep(max: number) {
 export function HomeTrend({ data, monthly, today }: { data: ChartsResponse; monthly: boolean; today: string }) {
   const points = trendPoints(data, today, monthly);
   const chart = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(520);
+  const [{ width, height }, setSize] = useState({ width: 520, height: 208 });
   const [selected, setSelected] = useState<number | null>(null);
   useEffect(() => {
     const node = chart.current;
     if (!node || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width) setWidth(entry.contentRect.width);
+      const { width, height } = entry.contentRect;
+      if (width && height) setSize({ width, height });
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -62,7 +63,8 @@ export function HomeTrend({ data, monthly, today }: { data: ChartsResponse; mont
   const span = Math.max(1, width - left - 16);
   const last = points.length - 1;
   const x = (index: number) => left + span * (last ? index / last : 0.5);
-  const y = (amount: number) => 177 - 162 * amount / (4 * step);
+  const bottom = height - 31;
+  const y = (amount: number) => bottom - (bottom - 15) * amount / (4 * step);
   const path = points.map(({ amount }, i) => amount === null ? "" :
     `${points[i - 1]?.amount == null ? "M" : "L"}${x(i)},${y(amount)}`).join(" ");
   const ticks = Math.min(points.length, Math.max(2, Math.floor(span / 41) + 1), monthly ? 6 : 8);
@@ -75,14 +77,14 @@ export function HomeTrend({ data, monthly, today }: { data: ChartsResponse; mont
     const relative = clientX - chart.current.getBoundingClientRect().left - left;
     setSelected(Math.max(0, Math.min(last, Math.round(relative / span * last))));
   };
-  return <div ref={chart} className="wb-plot">
+  return <div className="wb-plot">
     <div className="wb-row wb-caption">
       <span><i />{monthly ? "月度总收入" : "每日台账营业额"}</span>
       {selected !== null ? <output>{reading}</output> : <small>{monthly
         ? `${points[0].date} 至 ${point.date}`
         : `本月累计 ${amounts.length ? formatWholeEuro(data.income_summary.daily_ledger_revenue) : "—"} · 已统计 ${amounts.length} 天`}</small>}
     </div>
-    <div className="wb-graph" role="slider" tabIndex={0}
+    <div ref={chart} className="wb-graph" role="slider" tabIndex={0}
       aria-label={monthly ? "查看每月总收入" : "查看每日台账营业额"}
       aria-valuemin={0} aria-valuemax={last} aria-valuenow={index} aria-valuetext={reading}
       onPointerMove={event => { if (event.pointerType === "mouse" || event.buttons) choose(event.clientX); }}
@@ -98,14 +100,14 @@ export function HomeTrend({ data, monthly, today }: { data: ChartsResponse; mont
         else return;
         event.preventDefault();
       }}>
-      <svg viewBox={`0 0 ${width} 208`} preserveAspectRatio="none" aria-hidden="true">
+      <svg aria-hidden="true">
         {[0, 1, 2, 3, 4].map(n => <g key={n}>
           <line x1={left} x2={x(last) + (last ? 0 : span / 2)} y1={y(n * step)} y2={y(n * step)} stroke="#dce6f0" strokeDasharray={n ? "4 4" : undefined} />
           <text x={left - 9} y={y(n * step) + 4} textAnchor="end">{tick(n * step)}</text>
         </g>)}
-        {indices.map(i => <text key={i} x={x(i)} y={201} textAnchor="middle">{points[i].label}</text>)}
+        {indices.map(i => <text key={i} x={x(i)} y={height - 7} textAnchor="middle">{points[i].label}</text>)}
         <path d={path} stroke="currentColor" strokeWidth={2.4} fill="none" strokeLinejoin="round" />
-        {selected !== null && <line x1={x(index)} x2={x(index)} y1={10} y2={177} stroke="currentColor" opacity=".4" strokeDasharray="3 3" />}
+        {selected !== null && <line x1={x(index)} x2={x(index)} y1={10} y2={bottom} stroke="currentColor" opacity=".4" strokeDasharray="3 3" />}
         {points.map(({ date, amount }, i) => amount != null &&
           <circle key={date} cx={x(i)} cy={y(amount)} r={i === selected ? 5 : monthly ? 3.8 : 2.6}
             stroke="currentColor" fill={i === selected ? "currentColor" : "white"} strokeWidth="1.8" />)}
