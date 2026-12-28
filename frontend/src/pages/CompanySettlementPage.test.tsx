@@ -183,7 +183,7 @@ describe("CompanySettlementPage record corrections", () => {
       ]))),
     ]);
 
-    const pageTitle = await screen.findByRole("heading", { name: "公司结算" });
+    const pageTitle = await screen.findByRole("heading", { name: "发票" });
     const monthNavigation = await screen.findByRole("group", { name: "月份导航" });
     const summary = await screen.findByRole("region", { name: "月度汇总" });
     const registration = screen.getByRole("form", { name: "登记开票记录" });

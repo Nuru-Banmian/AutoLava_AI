@@ -142,14 +142,14 @@ it("saves the company settlement switch only for the selected store", async () =
   }));
   renderWorkspace();
 
-  const toggle = await screen.findByRole("checkbox", { name: /为此门店启用公司结算/ });
+  const toggle = await screen.findByRole("checkbox", { name: /为此门店启用发票功能/ });
   expect(toggle).not.toBeChecked();
   await userEvent.click(toggle);
 
   await waitFor(() => expect(patchedBody).toEqual({ company_settlement_enabled: true }));
-  expect(await screen.findByRole("checkbox", { name: /为此门店启用公司结算/ })).toBeChecked();
+  expect(await screen.findByRole("checkbox", { name: /为此门店启用发票功能/ })).toBeChecked();
   await userEvent.click(screen.getByRole("button", { name: /Milano/ }));
-  expect(await screen.findByRole("checkbox", { name: /为此门店启用公司结算/ })).not.toBeChecked();
+  expect(await screen.findByRole("checkbox", { name: /为此门店启用发票功能/ })).not.toBeChecked();
 });
 
 it("saves the wash-count switch only for the selected store", async () => {

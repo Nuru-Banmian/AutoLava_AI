@@ -1,4 +1,4 @@
-import { BookOpen, Building2, Database, Home, LogOut, Menu, Settings } from "lucide-react";
+import { BookOpen, Building2, Database, Home, LogOut, Menu, ReceiptText, Settings } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
 
@@ -14,7 +14,7 @@ type Icon = ComponentType<SVGProps<SVGSVGElement>>;
 const icons: Record<string, Icon> = {
   "/": Home,
   "/ledger": BookOpen,
-  "/settlements": Building2,
+  "/settlements": ReceiptText,
   "/database": Database,
   "/admin": Settings,
   "/more": Menu,

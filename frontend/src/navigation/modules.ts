@@ -6,7 +6,7 @@ export interface NavigationModule {
   end?: boolean;
 }
 
-const settlements = { to: "/settlements", label: "公司结算", capability: "company_settlement" } as const;
+const settlements = { to: "/settlements", label: "发票", capability: "company_settlement" } as const;
 
 export const mobileModules = [
   { to: "/", label: "首页", end: true },

@@ -1040,9 +1040,9 @@ export function CompanySettlementPage() {
     return (
       <section className="space-y-3" aria-labelledby="settlement-title">
         <h1 id="settlement-title" className="text-2xl font-semibold">
-          公司结算
+          发票
         </h1>
-        <p role="alert">{selected.is_active === false ? "该门店已归档，仅可查看历史数据和经营分析。" : "当前门店未启用公司结算。"}</p>
+        <p role="alert">{selected.is_active === false ? "该门店已归档，仅可查看历史数据和经营分析。" : "当前门店未启用发票功能。"}</p>
         <Link className="text-primary underline" to="/">
           返回首页
         </Link>
@@ -1052,9 +1052,9 @@ export function CompanySettlementPage() {
   if (workspace.error)
     return (
       <div className="space-y-3" role="alert">
-        <p>{friendlyApiError(workspace.error, "公司结算加载失败")}</p>
+        <p>{friendlyApiError(workspace.error, "发票加载失败")}</p>
         <Button onClick={() => void workspace.refetch()} type="button" variant="outline">
-          重试公司结算
+          重新加载发票
         </Button>
       </div>
     );
@@ -1064,7 +1064,7 @@ export function CompanySettlementPage() {
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div>
           <h1 id="settlement-title" className="text-xl font-semibold tracking-tight sm:text-2xl">
-            公司结算
+            发票
           </h1>
         </div>
         {workspace.data && (

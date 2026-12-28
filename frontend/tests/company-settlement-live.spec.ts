@@ -33,7 +33,7 @@ test("real backend browser creates, confirms, and revokes a settlement record", 
   await page.getByTestId("desktop-store-picker").getByLabel("门店").selectOption(String(storeId));
 
   await page.goto("/settlements");
-  await expect(page.getByRole("heading", { name: "公司结算" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "发票" })).toBeVisible();
   await page.getByRole("button", { name: "结算公司管理" }).click();
   await page.getByRole("textbox", { name: "新结算公司名称" }).fill("Issue 194 Fleet");
   await page.getByRole("button", { name: "新增结算公司" }).click();

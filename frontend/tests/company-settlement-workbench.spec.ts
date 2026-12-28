@@ -146,7 +146,7 @@ async function openSettlementWorkbench(page: Page, width: number, height: number
 
 async function expectWorkbenchOrder(page: Page) {
   const workbenchSections = [
-    page.getByRole("heading", { name: "公司结算" }).locator("../.."),
+    page.getByRole("heading", { name: "发票" }).locator("../.."),
     page.getByRole("region", { name: "月度汇总" }),
     page.getByRole("form", { name: "登记开票记录" }).locator(".."),
     page.getByRole("region", { name: "开票记录列表" }),
@@ -217,8 +217,8 @@ for (const identity of [
     await mockSettlementWorkbench(page, identity.user, identity.stores);
     await page.goto("/settlements");
 
-    await expect(page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "公司结算" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "公司结算" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "主导航" }).getByRole("link", { name: "发票" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "发票" })).toBeVisible();
     await expect(page.getByLabel("开票月份")).toHaveValue("2026-07");
     await expect(page.getByRole("region", { name: "开票记录列表" }).getByText("Beta Logistics")).toBeVisible();
     await page.getByRole("button", { name: "结算公司管理" }).click();
