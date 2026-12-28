@@ -6,10 +6,13 @@ export interface NavigationModule {
   end?: boolean;
 }
 
+const settlements = { to: "/settlements", label: "发票", capability: "company_settlement" } as const;
+
 export const mobileModules = [
   { to: "/", label: "首页", end: true },
   { to: "/ledger", label: "记账" },
   { to: "/database", label: "记录" },
+  settlements,
   { to: "/more", label: "更多" },
 ] as const;
 
@@ -17,13 +20,13 @@ const desktopModules = [
   { to: "/", label: "首页", end: true },
   { to: "/ledger", label: "记账" },
   { to: "/database", label: "营业记录" },
-  { to: "/settlements", label: "公司结算", capability: "company_settlement" },
+  settlements,
 ] as const;
 
 const adminModule = { to: "/admin", label: "管理中心" } as const;
 export function navigationFor(role: UserRole, surface: "desktop" | "mobile", companySettlementEnabled = false): readonly NavigationModule[] {
-  if (surface === "mobile") return mobileModules;
-  const availableModules = desktopModules.filter((module) => !("capability" in module) || companySettlementEnabled);
-  if (role !== "admin") return availableModules;
+  const modules = surface === "mobile" ? mobileModules : desktopModules;
+  const availableModules = modules.filter((module) => !("capability" in module) || companySettlementEnabled);
+  if (surface === "mobile" || role !== "admin") return availableModules;
   return [...availableModules, adminModule];
 }

@@ -12,7 +12,7 @@ for (const width of [320, 390, 768, 1024, 1280]) {
         : path === "/api/stores/accessible"
           ? [
               { id: 1, name: longName, timezone: "Europe/Rome", company_settlement_enabled: true, wash_count_enabled: true },
-              { id: 2, name: "无公司结算的测试门店", timezone: "Europe/Rome", company_settlement_enabled: false, wash_count_enabled: true },
+              { id: 2, name: "无发票的测试门店", timezone: "Europe/Rome", company_settlement_enabled: false, wash_count_enabled: true },
             ]
           : { detail: "Unexpected test request" };
       return route.fulfill({ status: path === "/api/auth/me" || path === "/api/stores/accessible" ? 200 : 500, contentType: "application/json", body: JSON.stringify(body) });
@@ -26,17 +26,26 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     await expect(store).toHaveValue("1");
     await expect(store).toHaveAttribute("title", longName);
     await expect(picker.locator("p")).toHaveCount(0);
-    await expect(page.getByRole("navigation", { name: "更多功能" }).getByRole("link", { name: "公司结算" })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "更多功能" }).getByRole("link", { name: "发票" })).toBeVisible();
     await expect(page.getByRole("link", { name: "管理中心", exact: true })).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     expect((await store.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await store.evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(16);
     if (width < 768) {
       const navigation = page.getByRole("navigation", { name: "移动导航" });
-      await expect(navigation.getByRole("link")).toHaveText(["首页", "记账", "记录", "更多"]);
+      const links = navigation.getByRole("link");
+      await expect(links).toHaveText(["首页", "记账", "记录", "发票", "更多"]);
+      const boxes = await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      expect(new Set(boxes.map(box => box.y)).size).toBe(1);
+      expect(boxes.every(box => box.width >= 44 && box.height >= 44)).toBe(true);
+      const label = navigation.getByRole("link", { name: "发票" }).locator("span");
+      expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     }
     await store.selectOption("2");
-    await expect(page.getByRole("link", { name: "公司结算", exact: true })).toHaveCount(0);
+    if (width < 768) {
+      await expect(page.getByRole("navigation", { name: "移动导航" }).getByRole("link")).toHaveText(["首页", "记账", "记录", "更多"]);
+    }
+    await expect(page.getByRole("link", { name: "发票", exact: true })).toHaveCount(0);
     await page.getByRole("navigation", { name: "更多功能" }).getByRole("link", { name: "修改密码" }).click();
     await expect(page.getByRole("heading", { name: "修改密码" })).toBeVisible();
     if (width < 768) await expect(page.getByRole("navigation", { name: "移动导航" }).getByRole("link", { name: "更多" })).toHaveAttribute("aria-current", "page");

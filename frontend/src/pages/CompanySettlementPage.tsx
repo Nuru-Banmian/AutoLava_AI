@@ -1040,9 +1040,9 @@ export function CompanySettlementPage() {
     return (
       <section className="space-y-3" aria-labelledby="settlement-title">
         <h1 id="settlement-title" className="text-2xl font-semibold">
-          公司结算
+          发票
         </h1>
-        <p role="alert">{selected.is_active === false ? "该门店已归档，仅可查看历史数据和经营分析。" : "当前门店未启用公司结算。"}</p>
+        <p role="alert">{selected.is_active === false ? "该门店已归档，仅可查看历史数据和经营分析。" : "当前门店未启用发票功能。"}</p>
         <Link className="text-primary underline" to="/">
           返回首页
         </Link>
@@ -1052,9 +1052,9 @@ export function CompanySettlementPage() {
   if (workspace.error)
     return (
       <div className="space-y-3" role="alert">
-        <p>{friendlyApiError(workspace.error, "公司结算加载失败")}</p>
+        <p>{friendlyApiError(workspace.error, "发票加载失败")}</p>
         <Button onClick={() => void workspace.refetch()} type="button" variant="outline">
-          重试公司结算
+          重新加载发票
         </Button>
       </div>
     );
@@ -1064,7 +1064,7 @@ export function CompanySettlementPage() {
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div>
           <h1 id="settlement-title" className="text-xl font-semibold tracking-tight sm:text-2xl">
-            公司结算
+            发票
           </h1>
         </div>
         {workspace.data && (
@@ -1297,7 +1297,7 @@ export function CompanySettlementPage() {
                             deleteRecordMutation.isPending;
                           return (
                             <li
-                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,max-content)_auto] items-center gap-x-2 gap-y-1 py-1.5 text-sm @xl:gap-x-3 @xl:px-2 @xl:hover:bg-muted/40 ${recordGridColumns}`}
+                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto_4.5rem_auto] items-center gap-x-1.5 py-2.5 text-sm @xl:gap-x-3 @xl:py-1.5 @xl:px-2 @xl:hover:bg-muted/40 ${recordGridColumns}`}
                               key={record.id}
                             >
                               <div className="min-w-0">
@@ -1308,22 +1308,22 @@ export function CompanySettlementPage() {
                                   {record.company_name}
                                 </span>
                               </div>
-                              <div className="min-w-0 text-right [overflow-wrap:anywhere]">
+                              <div className="min-w-0 whitespace-nowrap text-right">
                                 <span className="font-medium tabular-nums">
                                   {euro(record.amount)}
                                 </span>
                               </div>
-                              <div>
+                              <div className={record.status === "pending" ? "sr-only @xl:not-sr-only" : "justify-self-center @xl:justify-self-start"}>
                                 <span
                                   className={`inline-flex rounded-full px-2 py-0.5 text-sm font-medium ring-1 ring-inset ${record.status === "pending" ? "bg-amber-50 text-amber-800 ring-amber-200" : "bg-emerald-50 text-emerald-800 ring-emerald-200"}`}
                                 >
                                   {record.status === "pending" ? "待到账" : "已确认"}
                                 </span>
                               </div>
-                              <div className="col-span-3 flex flex-wrap justify-end gap-2 @xl:col-span-1">
+                              <div className="contents @xl:flex @xl:justify-end @xl:gap-2">
                                 {record.status === "pending" && (
                                   <Button
-                                    className="px-3"
+                                    className="whitespace-nowrap px-1 @xl:px-3"
                                     aria-label={`确认${record.company_name}开票记录到账`}
                                     disabled={actionsDisabled}
                                     onClick={() => openRecordTransition(record, transitionKind)}

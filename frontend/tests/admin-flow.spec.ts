@@ -207,7 +207,7 @@ test("owner configures shared-store income, a user membership, and a mapped stor
   await expect(incomeItems.getByRole("button", { name: "保存", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "保存门店资料" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "保存并发布" })).toHaveCount(0);
-  const settlementToggle = storeDetails.getByLabel("为此门店启用公司结算");
+  const settlementToggle = storeDetails.getByLabel("为此门店启用发票功能");
   await settlementToggle.click();
   await expect.poll(() => capture.updatedStore).toMatchObject({ company_settlement_enabled: true });
   await expect(settlementToggle).toBeChecked();

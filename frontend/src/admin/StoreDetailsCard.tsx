@@ -229,7 +229,7 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
         </>}
       </form>
       {mode === "edit" && store && <section aria-labelledby={`settlement-setting-${store.id}`} className="border-t pt-2 lg:pt-3">
-        <h3 id={`settlement-setting-${store.id}`} className="sr-only">公司结算</h3>
+        <h3 id={`settlement-setting-${store.id}`} className="sr-only">发票</h3>
         <label className="flex min-h-11 cursor-pointer items-start gap-2">
           <input
             checked={store.company_settlement_enabled ?? false}
@@ -240,8 +240,8 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
             type="checkbox"
           />
           <span className="min-w-0">
-            <span className="block text-sm font-medium">为此门店启用公司结算</span>
-            <span className="block text-[13px] leading-5 text-muted-foreground">关闭后保留历史记录，暂停公司结算操作。</span>
+            <span className="block text-sm font-medium">为此门店启用发票功能</span>
+            <span className="block text-[13px] leading-5 text-muted-foreground">关闭后保留历史记录，暂停发票登记和到账操作。</span>
           </span>
         </label>
       </section>}
