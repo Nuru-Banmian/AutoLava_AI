@@ -279,52 +279,55 @@ export function UsersPanel() {
   return <div className="min-w-0 space-y-4">
     <ErrorMessage error={users.error} />
     <ErrorMessage error={stores.error} />
-    <div className="grid min-w-0 gap-3 lg:grid-cols-[11.5rem_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-      <div
-        aria-label="用户列表操作"
-        className="flex min-w-0 items-center gap-2 lg:col-start-1 lg:row-start-1"
-        data-testid="user-panel-controls"
-        role="toolbar"
-      >
-        <span className="hidden min-w-0 flex-1 text-sm font-medium lg:block">用户列表</span>
-        <label className="min-w-0 flex-1 lg:hidden">
-          <span className="sr-only">用户</span>
-          <select
-            aria-label="用户"
-            className="h-11 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onChange={(event) => {
-              if (event.target.value) select(Number(event.target.value));
-            }}
-            value={typeof selection === "number" ? selection : ""}
-          >
-            <option hidden value="" />
-            {list.map((user) => <option key={user.id} value={user.id}>{user.username}</option>)}
-          </select>
-        </label>
-        <Button className="ml-auto shrink-0" onClick={() => select("new")} type="button">
-          新建用户
-        </Button>
-      </div>
-      <aside aria-label="用户列表" className="hidden min-w-0 lg:col-start-1 lg:row-start-2 lg:block">
-        <ul className="divide-y overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-          {list.map((user) => <li key={user.id}>
-            <button
-              aria-pressed={selection === user.id}
-              className={`min-h-11 w-full border-l-4 px-3 py-2 text-left text-sm transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50 ${selection === user.id ? "border-l-primary bg-primary/10 text-primary" : "border-l-transparent hover:bg-accent"}`}
-              onClick={() => select(user.id)}
-              type="button"
+    <div className="grid min-w-0 gap-3 lg:grid-cols-[11.5rem_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,1fr)] lg:items-start">
+      <div className="admin-directory min-w-0">
+        <div
+          aria-label="用户列表操作"
+          className="flex min-w-0 items-center gap-2"
+          data-testid="user-panel-controls"
+          role="toolbar"
+        >
+          <span className="hidden min-w-0 flex-1 text-base font-semibold lg:block">用户列表</span>
+          <label className="min-w-0 flex-1 lg:hidden">
+            <span className="sr-only">用户</span>
+            <select
+              aria-label="用户"
+              className="h-11 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onChange={(event) => {
+                if (event.target.value) select(Number(event.target.value));
+              }}
+              value={typeof selection === "number" ? selection : ""}
             >
-              <span className="block font-semibold">{user.username}</span>
-              <span className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <span>{user.role === "admin" ? "从管理员" : "员工"}</span>
-                <span>{user.is_active ? "启用" : "停用"}</span>
-                <span>{user.store_ids.length} 个门店</span>
-              </span>
-            </button>
-          </li>)}
-        </ul>
-      </aside>
-      <main className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">{editor}</main>
+              <option hidden value="" />
+              {list.map((user) => <option key={user.id} value={user.id}>{user.username}</option>)}
+            </select>
+          </label>
+          <Button className="ml-auto shrink-0" onClick={() => select("new")} type="button">
+            新建用户
+          </Button>
+        </div>
+        <aside aria-label="用户列表" className="hidden min-w-0 lg:block">
+          {users.isSuccess && !list.length && <p className="p-3 text-sm text-muted-foreground">暂无可管理的用户</p>}
+          <ul className="divide-y">
+            {list.map((user) => <li key={user.id}>
+              <button
+                aria-pressed={selection === user.id}
+                className={`min-h-11 w-full border-l-4 px-3 py-2 text-left text-sm transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50 ${selection === user.id ? "border-l-primary bg-primary/10 text-primary" : "border-l-transparent hover:bg-accent"}`}
+                onClick={() => select(user.id)}
+                type="button"
+              >
+                <span className="block font-semibold">{user.username}</span>
+                <span className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                  <span>{user.role === "admin" ? "从管理员" : "员工"}</span>
+                  <span>{user.is_active ? "启用" : "停用"}</span>
+                  <span>{user.store_ids.length} 个门店</span>
+                </span>
+              </button>
+            </li>)}
+          </ul>
+        </aside>
+      </div>
+      <main className="min-w-0">{editor}</main>
     </div>
   </div>;
 }

@@ -23,9 +23,9 @@ export function AdminLayout({ tab, onTabChange, panels }: {
 }) {
   return (
     <section className="admin-page min-w-0">
-      <Tabs className="grid min-w-0 items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)]" value={tab} onValueChange={(value) => onTabChange(value as AdminTab)}>
+      <Tabs className="grid min-w-0 items-center gap-3 lg:gap-y-5 sm:grid-cols-[auto_minmax(0,1fr)]" value={tab} onValueChange={(value) => onTabChange(value as AdminTab)}>
         <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">系统管理</h1>
-        <TabsList className="h-auto min-h-0 w-full gap-1 border-border p-1 shadow-sm sm:w-auto sm:justify-self-end">
+        <TabsList className="h-auto min-h-0 w-full gap-1 border-border p-1 shadow-sm sm:w-auto sm:justify-self-end lg:justify-self-start lg:ml-4">
           {orderedAdminTabs.map((item) => <TabsTrigger className="min-h-11 min-w-0 flex-1 whitespace-normal px-1 sm:flex-none sm:px-4" key={item.value} value={item.value}>{item.label}</TabsTrigger>)}
         </TabsList>
         {orderedAdminTabs.map((item) => <TabsContent className="col-span-full mt-0 min-w-0 space-y-3" key={item.value} value={item.value}>{panels[item.value]}</TabsContent>)}

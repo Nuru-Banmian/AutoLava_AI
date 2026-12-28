@@ -228,7 +228,7 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
           <Button className="self-end" disabled={!canSave} type="submit">{pending ? "添加中…" : "添加门店"}</Button>
         </>}
       </form>
-      {mode === "edit" && store && <section aria-labelledby={`settlement-setting-${store.id}`} className="border-t pt-2">
+      {mode === "edit" && store && <section aria-labelledby={`settlement-setting-${store.id}`} className="border-t pt-2 lg:pt-3">
         <h3 id={`settlement-setting-${store.id}`} className="sr-only">公司结算</h3>
         <label className="flex min-h-11 cursor-pointer items-start gap-2">
           <input
@@ -245,7 +245,7 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
           </span>
         </label>
       </section>}
-      {mode === "edit" && store && <section aria-labelledby={`wash-count-setting-${store.id}`} className="border-t pt-2">
+      {mode === "edit" && store && <section aria-labelledby={`wash-count-setting-${store.id}`} className="border-t pt-2 lg:pt-3">
         <h3 id={`wash-count-setting-${store.id}`} className="sr-only">记录洗车数量</h3>
         <label className="flex min-h-11 cursor-pointer items-start gap-2">
           <input
@@ -262,11 +262,11 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
           </span>
         </label>
       </section>}
-      {mode === "edit" && store && <section aria-label="危险操作" className="flex flex-wrap items-center justify-between gap-2 border-t border-destructive/30 pt-3">
+      {mode === "edit" && store && <section aria-label="危险操作" className="flex flex-wrap items-center justify-between gap-2 border-t border-destructive/30 pt-3 lg:border-border">
         <p className="min-w-0 flex-[1_1_13rem] text-[13px] leading-5 text-muted-foreground">有经营记录的门店只能停用。仅未使用的误建门店可永久删除。</p>
         <div className="flex flex-wrap gap-2">
           <Button aria-label={`${store.is_active ? "停用" : "启用"}门店 ${store.name}`} type="button" variant="outline" onClick={() => void toggleActive()}>{store.is_active ? "停用" : "启用"}</Button>
-          <Button aria-label={`永久删除门店 ${store.name}`} type="button" variant="destructive" onClick={() => void remove()}>永久删除</Button>
+          <Button aria-label={`永久删除门店 ${store.name}`} type="button" variant="destructive" className="lg:border lg:border-destructive/30 lg:bg-card lg:text-destructive lg:hover:bg-destructive/10" onClick={() => void remove()}>永久删除</Button>
         </div>
       </section>}
     </fieldset>

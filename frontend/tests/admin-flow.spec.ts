@@ -300,6 +300,16 @@ test("income controls stay in one row and wide screens show both store panels", 
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const before = (await details.boundingBox())!;
+  for (let i = 0; i < 6; i++) {
+    await income.getByLabel("新收入项目名称").fill("新增项目 " + i);
+    await income.getByRole("button", { name: "添加收入项目" }).click();
+  }
+  const after = (await details.boundingBox())!;
+  expect((await income.boundingBox())!.height).toBeGreaterThan(after.height);
+  expect(after.height).toBe(before.height);
+  expect(after.y).toBe(before.y);
 });
 
 test("store and user creation stays attached to each list across admin breakpoints", async ({ page }) => {

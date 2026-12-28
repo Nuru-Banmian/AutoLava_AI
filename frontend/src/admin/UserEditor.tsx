@@ -188,7 +188,7 @@ export function UserEditor({
           <option value="" disabled>请选择所属管理员</option>
           {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.username}</option>)}
         </select>
-      </div> : <p className="self-end text-sm leading-9 text-muted-foreground">管理归属：{user?.manager_id ?? "当前从管理员"}</p>)}
+      </div> : <p className="self-end text-sm leading-9 text-muted-foreground lg:rounded-lg lg:bg-muted/60 lg:px-3">管理归属：{user?.manager_id ?? "当前从管理员"}</p>)}
 
       <div className="min-w-0 space-y-1">
         <label className="block text-sm font-medium" htmlFor="user-password">{mode === "create" ? "初始密码" : "重置密码（可选）"}</label>

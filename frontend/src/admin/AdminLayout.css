@@ -42,7 +42,7 @@
   grid-template-columns: repeat(2, minmax(0,1fr));
   gap: 12px;
 }
-.admin-user-form > :is(fieldset, [role="alert"], [data-testid="user-editor-actions"]) { grid-column: 1 / -1; }
+.admin-user-form > :where(fieldset, [role="alert"], [data-testid="user-editor-actions"]) { grid-column: 1 / -1; }
 .admin-checks { display: grid; gap: 4px 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
 .admin-checks legend { margin-bottom: 4px; }
 .admin-checks p { grid-column: 1 / -1; }
@@ -78,4 +78,41 @@
   .admin-page button { padding-block: 6px; }
   .admin-page :is(input:not([type="checkbox"]), select) { min-height: 36px; height: 36px; padding-block: 5px; font-size: 14px; }
   .admin-page .income-columns { grid-template-columns: minmax(0, 1fr) 78px 76px 48px; }
+}
+
+@media (min-width: 1024px) {
+  .admin-page :is(.admin-card, .admin-directory) {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    box-shadow: none;
+  }
+  .admin-page :is(button, select, input:not([type="checkbox"])) { border-radius: 8px; }
+  .admin-page [role="tablist"] { border-radius: 12px; box-shadow: none; }
+  .admin-directory [role="toolbar"] { padding: 8px 12px; }
+  .admin-directory [role="toolbar"] button { padding-inline: 10px; }
+  .admin-directory aside { overflow: hidden; border-radius: 0 0 12px 12px; }
+  .admin-page .admin-directory aside button { border-radius: 0; padding-block: 10px; }
+  .admin-directory [role="toolbar"], .admin-card:not(.admin-backup) > :first-child {
+    display: flex;
+    min-height: 54px;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .admin-card:not(.admin-backup) > :first-child {
+    margin: -16px -16px 14px;
+    padding: 8px 16px;
+  }
+  .admin-status > div:nth-child(-n+2) { border-top: 0; padding-top: 0; }
+  .admin-store-details > section + section[aria-labelledby] { border-top: 0; padding-top: 0; }
+  .admin-store-form > button { justify-self: end; }
+  .admin-checks {
+    background: var(--muted);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    padding: 8px 12px;
+    border-radius: 8px;
+  }
+  .admin-checks legend { float: left; grid-column: 1 / -1; font-weight: 600; }
+  .income-labels { background: var(--muted); border-radius: 6px; padding-block: 6px; }
+  .income-columns > input:not(:focus):not(:hover) { border-color: var(--muted); border-radius: 6px; }
 }
