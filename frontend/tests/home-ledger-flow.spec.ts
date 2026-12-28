@@ -137,7 +137,8 @@ test("workbench keeps circular markers and readable labels next to long reminder
   ] }));
   await page.route("**/api/dashboard/1/reminders", route => route.fulfill({ json: invoices }));
   await page.route("**/api/charts/1?**", route => route.fulfill({ json: {
-    daily: [{ date: yesterday, revenue: 10 }], monthly: [], income_summary: { daily_ledger_revenue: 10, confirmed_settlement_income: 0, total_income: 10 },
+    daily: [{ date: yesterday, revenue: 999900100 }], monthly: [],
+    income_summary: { daily_ledger_revenue: 999900100, confirmed_settlement_income: 445, total_income: 999900545 },
   } }));
   await page.goto("/");
   const chart = page.getByRole("slider", { name: "查看每日台账营业额" });
@@ -147,11 +148,32 @@ test("workbench keeps circular markers and readable labels next to long reminder
     const bounds = (await circle.boundingBox())!;
     expect(bounds.height).toBeCloseTo(bounds.width, 1);
     expect((await chart.boundingBox())!.height).toBeLessThanOrEqual(280);
-    expect(await chart.locator("text").first().evaluate(node => node.getScreenCTM()?.d)).toBeCloseTo(1);
+    expect(await chart.locator("text").first().evaluate(node => (node as SVGTextElement).getScreenCTM()?.d)).toBeCloseTo(1);
     await assertNoOverflow(page);
   }
   await expect(page.getByRole("region", { name: "需要关注" }).getByRole("listitem")).toHaveCount(4);
   await verifyScale();
+  const summary = page.getByRole("region", { name: "本月收入" });
+  const trend = page.getByRole("region", { name: "首页趋势" });
+  const reminders = page.getByRole("region", { name: "需要关注" });
+  await expect(summary).toContainText("€999.900.545");
+  for (const width of [320, 390, 1440, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    const top = (await summary.boundingBox())!;
+    const graph = (await trend.boundingBox())!;
+    const tasks = (await reminders.boundingBox())!;
+    expect(top.x).toBeCloseTo(graph.x, 0);
+    expect(top.width).toBeCloseTo(graph.width, 0);
+    expect(top.y + top.height).toBeLessThan(graph.y);
+    if (width >= 1024) {
+      expect(tasks.x + tasks.width).toBeLessThan(top.x);
+      expect(tasks.y).toBeCloseTo(top.y, 0);
+      expect(tasks.y + tasks.height).toBeCloseTo(graph.y + graph.height, 0);
+    } else {
+      expect(tasks.y).toBeGreaterThan(graph.y + graph.height);
+    }
+    await assertNoOverflow(page);
+  }
   const narrow = (await chart.boundingBox())!.width;
   await page.getByRole("button", { name: "查看全部 18 项" }).click();
   const rows = page.getByRole("dialog").getByRole("listitem");
@@ -163,6 +185,7 @@ test("workbench keeps circular markers and readable labels next to long reminder
   await page.getByRole("button", { name: "刷新工作台" }).click();
   await expect(page.getByRole("region", { name: "需要关注" })).toHaveCount(0);
   expect((await chart.boundingBox())!.width).toBeGreaterThan(narrow);
+  expect((await summary.boundingBox())!.width).toBeCloseTo((await trend.boundingBox())!.width, 0);
   await verifyScale();
 });
 

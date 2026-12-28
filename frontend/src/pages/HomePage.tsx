@@ -116,31 +116,33 @@ function Workbench({ store, today }: { store: AccessibleStore; today: string }) 
       <Forecast storeId={store.id} tomorrow={tomorrow} />
     </div>
     <div className={`wb-middle${panel ? " has-tasks" : ""}`}>
-      <section className="wb-box wb-trend" aria-label="首页趋势">
-        <div className="wb-row">
-          <h2>{monthly ? "月度总收入趋势" : "营业额趋势"}</h2>
-          <div className="wb-switch" role="group" aria-label="趋势区间">
-            <button aria-pressed={!monthly} onClick={() => setMonthly(false)}>本月</button>
-            <button aria-pressed={monthly} onClick={() => setMonthly(true)}>近半年</button>
+      <div className="wb-performance">
+        <section className="wb-box wb-summary" aria-label="本月收入">
+          {month.isPending && <p role="status">本月收入加载中…</p>}
+          {summary && <>
+            <div>本月总收入 <b>{hasIncome ? formatWholeEuro(summary.total_income) : "—"}</b></div>
+            <div>日常营业额 <b>{formatWholeEuro(hasLedger ? summary.daily_ledger_revenue : null)}</b></div>
+            {(store.company_settlement_enabled || summary.confirmed_settlement_income > 0) &&
+              <div>已确认公司结算 <b>{formatWholeEuro(summary.confirmed_settlement_income)}</b></div>}
+          </>}
+          {month.error && <p className="wb-error" role="alert">{friendlyApiError(month.error, summary ? "本月收入刷新失败，显示上次结果。" : "本月收入加载失败。")}<button onClick={() => void month.refetch()}>重试</button></p>}
+          <Link to="/analysis" className="wb-link">经营分析 <ArrowRight size={16} /></Link>
+        </section>
+        <section className="wb-box wb-trend" aria-label="首页趋势">
+          <div className="wb-row">
+            <h2>{monthly ? "月度总收入趋势" : "营业额趋势"}</h2>
+            <div className="wb-switch" role="group" aria-label="趋势区间">
+              <button aria-pressed={!monthly} onClick={() => setMonthly(false)}>本月</button>
+              <button aria-pressed={monthly} onClick={() => setMonthly(true)}>近半年</button>
+            </div>
           </div>
-        </div>
-        {trend.isPending && <p role="status">正在加载趋势…</p>}
-        {trend.error && <p className="wb-error" role="alert">{trend.data ? "趋势刷新失败，显示上次结果。" : "趋势加载失败。"}<button onClick={() => void trend.refetch()}>重试</button></p>}
-        {trend.data && <HomeTrend key={monthly ? "months" : "days"} data={trend.data} monthly={monthly} today={today} />}
-      </section>
+          {trend.isPending && <p role="status">正在加载趋势…</p>}
+          {trend.error && <p className="wb-error" role="alert">{trend.data ? "趋势刷新失败，显示上次结果。" : "趋势加载失败。"}<button onClick={() => void trend.refetch()}>重试</button></p>}
+          {trend.data && <HomeTrend key={monthly ? "months" : "days"} data={trend.data} monthly={monthly} today={today} />}
+        </section>
+      </div>
       {panel}
     </div>
-    <section className="wb-box wb-summary" aria-label="本月收入">
-      {month.isPending && <p role="status">本月收入加载中…</p>}
-      {summary && <>
-        <div>本月总收入 <b>{hasIncome ? formatWholeEuro(summary.total_income) : "—"}</b></div>
-        <div>日常营业额 <b>{formatWholeEuro(hasLedger ? summary.daily_ledger_revenue : null)}</b></div>
-        {(store.company_settlement_enabled || summary.confirmed_settlement_income > 0) &&
-          <div>已确认公司结算 <b>{formatWholeEuro(summary.confirmed_settlement_income)}</b></div>}
-      </>}
-      {month.error && <p className="wb-error" role="alert">{friendlyApiError(month.error, summary ? "本月收入刷新失败，显示上次结果。" : "本月收入加载失败。")}<button onClick={() => void month.refetch()}>重试</button></p>}
-      <Link to="/analysis" className="wb-link">经营分析 <ArrowRight size={16} /></Link>
-    </section>
   </section>;
 }
 
