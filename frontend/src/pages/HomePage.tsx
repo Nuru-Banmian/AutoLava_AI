@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 
 import { api, friendlyApiError } from "@/api/client";
 import type { AccessibleStore, ChartsResponse, WeatherResponse } from "@/api/types";
+import { currentSessionScope } from "@/auth/sessionScope";
 import { useHomeReminders } from "@/components/home/HomeReminders";
 import { HomeTrend } from "@/components/home/HomeTrend";
 import { analysisRange } from "@/lib/business-record-ranges";
@@ -73,6 +74,7 @@ function Workbench({ store, today }: { store: AccessibleStore; today: string }) 
     try {
       await Promise.all([
         client.invalidateQueries({ queryKey: dashboardKey(store.id) }),
+        client.invalidateQueries({ queryKey: ["settlement-month", currentSessionScope(), store.id], type: "active" }),
         record.refetch(), prior.refetch(), month.refetch(), ...(monthly ? [six.refetch()] : []),
       ]);
     } finally {

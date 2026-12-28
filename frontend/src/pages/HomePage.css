@@ -61,7 +61,7 @@
 }
 .wb-task-link:hover b { color: var(--wb-blue); }
 .wb-task-link b { font-weight: 600; }
-.wb-attention .wb-company { display: inline-block; max-width: 100%; vertical-align: bottom; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wb-company { overflow-wrap: anywhere; }
 .wb-task-link small { display: block; margin-top: 2px; font-size: 12px; }
 .wb-task-link > svg { color: #8090a2; margin-left: auto; }
 .wb-symbol { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #fff3e3; color: #a45c12; }
