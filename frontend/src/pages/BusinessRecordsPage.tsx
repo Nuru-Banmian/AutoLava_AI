@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { eachDayOfInterval, format, parseISO } from "date-fns";
+import { eachDayOfInterval, format, isMatch, parseISO } from "date-fns";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
@@ -37,7 +37,7 @@ export function BusinessRecordsPage() {
     && "restoreBusinessRecords" in location.state
   );
   const linkedDate = new URLSearchParams(location.search).get("date");
-  const initialMonth = linkedDate && /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(linkedDate) && linkedDate <= today
+  const initialMonth = linkedDate && isMatch(linkedDate, "yyyy-MM-dd") && linkedDate <= today
     ? linkedDate.slice(0, 7) : today.slice(0, 7);
   const [recordMode, setRecordMode] = useState<RecordRangeMode>(restored?.recordMode ?? "month");
   const [range, setRange] = useState<DateRange>(() => restored?.range ?? monthRange(initialMonth));

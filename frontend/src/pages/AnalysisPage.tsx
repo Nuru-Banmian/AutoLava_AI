@@ -1,5 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { isMatch } from "date-fns";
+import { useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { friendlyApiError } from "@/api/client";
@@ -19,6 +20,7 @@ export function AnalysisPage() {
 }
 
 function Analysis({ storeId, today }: { storeId: number; today: string }) {
+  useEffect(() => { window.scrollTo({ top: 0 }); }, []);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const start = params.get("start") ?? "";

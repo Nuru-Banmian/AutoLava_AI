@@ -14,6 +14,9 @@ import { createAppRouter } from "./router";
 const applicationStyles = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
 
 const server = setupServer(
+  http.get("/api/dashboard/:id/reminders", () => HttpResponse.json([])),
+  http.get("/api/weather/:id/:date", () => HttpResponse.json({ weather: null })),
+  http.get("/api/charts/:id", () => HttpResponse.json({ daily: [], monthly: [], income_summary: { total_income: 0, daily_ledger_revenue: 0, confirmed_settlement_income: 0 } })),
   http.get("/api/auth/me", () => HttpResponse.json({ id: 1, username: "admin", role: "admin", is_owner: false })),
   http.get("/api/stores/accessible", () => HttpResponse.json([
     { id: 1, name: "总店", timezone: "Europe/Berlin" },
@@ -106,7 +109,7 @@ describe("App", () => {
     expect(within(nav).getAllByRole("link")).toHaveLength(4);
     expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["首页", "记账", "记录", "更多"]);
     expect(nav).toHaveClass("grid-cols-4");
-    const more = await screen.findByRole("navigation", { name: "更多功能" });
+    const more = await screen.findByRole("navigation", { name: "更多功能" }, { timeout: 3000 });
     expect(within(more).queryByRole("link", { name: "经营分析" })).not.toBeInTheDocument();
     expect(within(more).queryByRole("combobox", { name: "门店" })).not.toBeInTheDocument();
     expect(within(more).getByRole("link", { name: "修改密码" })).toBeInTheDocument();

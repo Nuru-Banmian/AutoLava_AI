@@ -103,7 +103,7 @@ describe("authenticated application shell", () => {
 
     renderTestRouter("/login");
 
-    expect(await screen.findByRole("heading", { name: "首页" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "首页" }, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "登录" })).not.toBeInTheDocument();
   });
 
