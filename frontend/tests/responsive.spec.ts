@@ -165,7 +165,7 @@ test("desktop displays records beside their detail and gives analysis the full w
   expect(recordBox!.width).toBeGreaterThan(300);
   expect(detailBox!.width).toBeGreaterThan(300);
   await expect(page.getByRole("heading", { name: "经营分析", exact: true })).not.toBeVisible();
-  await page.getByRole("button", { name: "经营分析", exact: true }).click();
+  await page.goto("/analysis");
   const analysisWorkspace = page.getByRole("heading", { name: "经营分析", exact: true }).locator("../..");
   await expect(analysisWorkspace).toBeVisible();
   await expect(recordWorkspace).not.toBeVisible();
@@ -349,7 +349,7 @@ test("320px record list, current-page detail, and analysis remain reachable with
   await expect(thirdRow).toBeFocused();
 
   const pagination = page.getByRole("navigation", { name: "记录分页" });
-  await page.getByRole("button", { name: "经营分析", exact: true }).click();
+  await page.goto("/analysis");
   await expect(pagination).not.toBeVisible();
   await expect(page.getByRole("heading", { name: "经营分析", exact: true })).toBeVisible();
 
@@ -388,9 +388,7 @@ test("database desktop gives analysis full width with a compact trend and access
   await page.clock.install({ time: new Date("2026-07-17T12:00:00Z") });
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockResponsiveApi(page);
-  await page.goto("/database");
-
-  await page.getByRole("button", { name: "经营分析", exact: true }).click();
+  await page.goto("/analysis");
   const analysisWorkspace = page.getByRole("heading", { name: "经营分析", exact: true }).locator("../..");
   const trend = page.getByTestId("chart-panel-plot");
   await expect(analysisWorkspace).toBeVisible();

@@ -17,7 +17,7 @@ for (const width of [390, 1280]) {
     await page.getByLabel("用户名").fill(process.env.AUTOLAVA_LIVE_USERNAME!);
     await page.getByLabel("密码", { exact: true }).fill(process.env.AUTOLAVA_LIVE_PASSWORD!);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "首页", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "记账工作台", exact: true })).toBeVisible();
     const created = await page.request.post("/api/admin/stores", { data: {
       name: `T6 save and return ${width}`, address: "Synthetic address",
       latitude: "45", longitude: "9", timezone: "Europe/Rome",
@@ -39,7 +39,8 @@ for (const width of [390, 1280]) {
     await page.getByLabel("月份", { exact: true }).fill("2026-07");
     await page.getByRole("navigation", { name: "记录分页" }).getByRole("button", { name: "下一页" }).click();
     await expect(page.getByText("第 2 / 3 页", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
+    await page.goto("/analysis");
+    await page.getByLabel("月份", { exact: true }).fill("2026-07");
     const income = page.getByRole("region", { name: "收入构成", exact: true });
     await expect(income.locator("footer")).toContainText("€100");
     await expect(income.getByLabel("未分类营业额 占比 100.0%", { exact: true })).toBeVisible();
@@ -53,7 +54,7 @@ for (const width of [390, 1280]) {
     if (width < 768) await detail.getByRole("button", { name: "返回记录", exact: true }).click();
     await expect(page.getByText("第 3 / 3 页", { exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "记录筛选" }).getByLabel("月份", { exact: true })).toHaveValue("2026-07");
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
+    await page.getByRole("link", { name: "返回经营分析" }).click();
     await expect(income.locator("footer")).toContainText("€175");
   });
 }
@@ -67,12 +68,11 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     await page.getByLabel("用户名").fill(process.env.AUTOLAVA_LIVE_USERNAME!);
     await page.getByLabel("密码", { exact: true }).fill(process.env.AUTOLAVA_LIVE_PASSWORD!);
     await page.getByRole("button", { name: "登录", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "首页", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "记账工作台", exact: true })).toBeVisible();
     await page.getByTestId(width < 768 ? "mobile-store-picker" : "desktop-store-picker")
       .getByLabel("门店").selectOption(String(manifest.composition_store));
-    await page.goto("/database");
+    await page.goto("/analysis");
     await page.getByLabel("月份", { exact: true }).fill("2026-07");
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
     const summary = page.getByRole("region", { name: "月度收入汇总" });
     await expect(summary).toContainText("已确认公司结算收入");
     await expect(summary).toContainText("€999.900.545");
@@ -105,7 +105,7 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     await expect(detail).toBeVisible();
     if (width < 1024) {
       await detail.getByRole("button", { name: "返回记录", exact: true }).click();
-      await expect(page.getByRole("button", { name: "经营分析", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "返回经营分析", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "2026年7月1日 星期三，营业，€100", exact: true })).toBeFocused();
     }
   });

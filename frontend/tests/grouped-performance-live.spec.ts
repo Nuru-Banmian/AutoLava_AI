@@ -26,9 +26,8 @@ async function login(page: Page) {
   await page.getByLabel("用户名").fill(process.env.AUTOLAVA_LIVE_USERNAME!);
   await page.getByLabel("密码", { exact: true }).fill(process.env.AUTOLAVA_LIVE_PASSWORD!);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "首页", exact: true })).toBeVisible();
-  await page.goto("/database");
-  await page.getByRole("button", { name: "经营分析", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "记账工作台", exact: true })).toBeVisible();
+  await page.goto("/analysis");
 }
 
 async function selectScope(page: Page, width: number, scope: Scope) {
@@ -102,10 +101,17 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     const calendar = page.getByRole("region", { name: "营业日历", exact: true });
     const calendarBounds = await rect(calendar);
-    expect((await rect(calendar.getByLabel("按周排列的每日台账", { exact: true }))).width).toBeLessThanOrEqual(420);
+    const week = await rect(calendar.getByLabel("按周排列的每日台账", { exact: true }));
+    expect(week.width).toBeLessThanOrEqual(420);
     if (width >= 1024) {
-      const cell = await rect(calendar.getByRole("button").first());
-      expect(Math.abs(cell.width - cell.height)).toBeLessThanOrEqual(3);
+      // Each day has space for its number, amount and status in a seven-column week.
+      const days = calendar.getByRole("button");
+      const cell = await rect(days.first());
+      const nextWeek = await rect(days.nth(7));
+      expect(cell.height).toBeGreaterThanOrEqual(76);
+      expect(Math.abs(cell.width * 7 + 6 * 4 - week.width)).toBeLessThan(1);
+      expect(nextWeek.x).toBeCloseTo(cell.x, 1);
+      expect(nextWeek.y).toBeGreaterThanOrEqual(cell.y + cell.height);
       const composition = page.getByRole("region", { name: "收入构成", exact: true });
       if (await composition.count()) {
         const compositionBounds = await rect(composition);

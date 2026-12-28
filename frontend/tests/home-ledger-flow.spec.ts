@@ -39,6 +39,8 @@ async function mockHomeLedger(page: Page, direct = false) {
       { card_type: "tomorrow", state: "forecast", weather: "多云", weekday: "星期六", temperature_min: "16", temperature_max: "25", precipitation: "0", hint: null },
     ]);
     if (/^\/api\/dashboard\/\d+\/refresh$/.test(path)) return json([]);
+    if (/^\/api\/dashboard\/\d+\/reminders$/.test(path)) return json([]);
+    if (/^\/api\/charts\/\d+$/.test(path)) return json({ daily: [], monthly: [], income_summary: { daily_ledger_revenue: 0, confirmed_settlement_income: 0, total_income: 0 } });
     if (path === "/api/ledger/weather-options") return json(weatherOptions);
     if (/^\/api\/weather\/\d+\/\d{4}-\d{2}-\d{2}$/.test(path)) return json({ weather: null, weather_code: null, temperature_max: null, temperature_min: null, precipitation: null });
     const configMatch = path.match(/^\/api\/income-config\/(\d+)\/current$/);
@@ -122,6 +124,48 @@ async function assertNoOverflow(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 
+test("workbench keeps circular markers and readable labels next to long reminders and at full width", async ({ page }) => {
+  await page.clock.install({ time: new Date(`${today}T12:00:00Z`) });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await mockHomeLedger(page);
+  const company = "测试分公司名称".repeat(8);
+  const invoices = Array.from({ length: 18 }, (_, i) => ({
+    kind: "invoice", key: `invoice:${i}`, company, invoice_id: i + 1, date: "2026-07-01", amount: 410, ignored: false,
+  }));
+  await page.route("**/api/stores/accessible", route => route.fulfill({ json: [
+    { id: 1, name: "测试门店名称".repeat(8), timezone: "Europe/Rome", is_active: true, company_settlement_enabled: true },
+  ] }));
+  await page.route("**/api/dashboard/1/reminders", route => route.fulfill({ json: invoices }));
+  await page.route("**/api/charts/1?**", route => route.fulfill({ json: {
+    daily: [{ date: yesterday, revenue: 10 }], monthly: [], income_summary: { daily_ledger_revenue: 10, confirmed_settlement_income: 0, total_income: 10 },
+  } }));
+  await page.goto("/");
+  const chart = page.getByRole("slider", { name: "查看每日台账营业额" });
+  async function verifyScale() {
+    const circle = chart.locator("circle").first();
+    await expect(circle).toBeVisible();
+    const bounds = (await circle.boundingBox())!;
+    expect(bounds.height).toBeCloseTo(bounds.width, 1);
+    expect((await chart.boundingBox())!.height).toBeLessThanOrEqual(280);
+    expect(await chart.locator("text").first().evaluate(node => node.getScreenCTM()?.d)).toBeCloseTo(1);
+    await assertNoOverflow(page);
+  }
+  await expect(page.getByRole("region", { name: "需要关注" }).getByRole("listitem")).toHaveCount(4);
+  await verifyScale();
+  const narrow = (await chart.boundingBox())!.width;
+  await page.getByRole("button", { name: "查看全部 18 项" }).click();
+  const rows = page.getByRole("dialog").getByRole("listitem");
+  await expect(rows).toHaveCount(18);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows.last()).toBeInViewport();
+  await page.keyboard.press("Escape");
+  invoices.length = 0;
+  await page.getByRole("button", { name: "刷新工作台" }).click();
+  await expect(page.getByRole("region", { name: "需要关注" })).toHaveCount(0);
+  expect((await chart.boundingBox())!.width).toBeGreaterThan(narrow);
+  await verifyScale();
+});
+
 async function assertReachable(locator: Locator) {
   await locator.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await expect(locator).toBeInViewport();
@@ -162,8 +206,8 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     const flow = await mockHomeLedger(page);
     await page.goto("/");
-    await expect(homeState(page)).toContainText(today);
-    await expect(homeState(page)).toContainText("今日尚未记录");
+    await expect(page.locator("main time")).toContainText(today);
+    await expect(homeState(page)).toContainText("今天还没记账");
     await expect(homeState(page)).not.toContainText("88.888");
     await expect(homeState(page).getByRole("link", { name: "立即记账" })).toHaveAttribute("href", `/ledger?date=${today}`);
     await homeState(page).getByRole("link", { name: "立即记账" }).click();
@@ -193,9 +237,9 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     if (width === 320) await page.setViewportSize({ width, height: 844 });
     const firstReadCount = flow.reads.length;
     await navigation(page, width).getByRole("link", { name: "首页", exact: true }).click();
-    await expect(homeState(page)).toContainText("今日已记录");
-    await expect(homeState(page)).toContainText("营业状态：营业");
-    await expect(homeState(page)).toContainText("总营业额 €150");
+    await expect(homeState(page).getByRole("link", { name: "修改今日台账" })).toBeVisible();
+    await expect(homeState(page)).toContainText("营业");
+    await expect(homeState(page)).toContainText("€150");
     await expect.poll(() => flow.reads.length).toBeGreaterThan(firstReadCount);
     await homeState(page).getByRole("link", { name: "修改今日台账" }).click();
     await expect(page.getByLabel(categories[0].name, { exact: true })).toHaveValue("120");
@@ -215,8 +259,8 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     }
     const secondReadCount = flow.reads.length;
     await navigation(page, width).getByRole("link", { name: "首页", exact: true }).click();
-    await expect(homeState(page)).toContainText(`营业状态：${status}`);
-    await expect(homeState(page)).toContainText(`总营业额 €${amount}`);
+    await expect(homeState(page)).toContainText(`${status}`);
+    await expect(homeState(page)).toContainText(`€${amount}`);
     await expect.poll(() => flow.reads.length).toBeGreaterThan(secondReadCount);
     await assertNoOverflow(page);
     expect(flow.contractErrors).toEqual([]);
@@ -241,7 +285,7 @@ test("direct total keeps a failed draft, retries, and saves historical dates wit
   expect(flow.attempts).toHaveLength(2);
   expect(flow.records.get(`1:${today}`)).toMatchObject({ daily_revenue: 150, income_mode: "legacy_total", items: [] });
   await navigation(page, 390).getByRole("link", { name: "首页", exact: true }).click();
-  await expect(homeState(page)).toContainText("总营业额 €150");
+  await expect(homeState(page)).toContainText("€150");
   await homeState(page).getByRole("link", { name: "修改今日台账" }).click();
   await expect(page.getByLabel("当日营业额", { exact: true })).toHaveValue("150");
   await page.getByLabel("当日营业额", { exact: true }).fill("175");
@@ -250,8 +294,8 @@ test("direct total keeps a failed draft, retries, and saves historical dates wit
   await waitForSaved(page);
   expect(flow.accepted[1].body).toMatchObject({ daily_revenue: 175, items: [], expected_identity: "fixture-1-1", expected_revision: 1 });
   await navigation(page, 390).getByRole("link", { name: "首页", exact: true }).click();
-  await expect(homeState(page)).toContainText("总营业额 €175");
-  await expect(homeState(page)).toContainText("营业状态：提前休息");
+  await expect(homeState(page)).toContainText("€175");
+  await expect(homeState(page)).toContainText("提前休息");
   await homeState(page).getByRole("link", { name: "修改今日台账" }).click();
   await page.getByRole("button", { name: "选择台账日期：2026年7月17日" }).click();
   const picker = page.getByRole("dialog", { name: "选择台账日期" });
@@ -265,8 +309,8 @@ test("direct total keeps a failed draft, retries, and saves historical dates wit
   await waitForSaved(page);
   expect(flow.records.get(`1:${yesterday}`)).toMatchObject({ daily_revenue: 75, is_open: "提前休息" });
   await navigation(page, 390).getByRole("link", { name: "首页", exact: true }).click();
-  await expect(homeState(page)).toContainText("总营业额 €175");
-  await expect(homeState(page)).toContainText("营业状态：提前休息");
+  await expect(homeState(page)).toContainText("€175");
+  await expect(homeState(page)).toContainText("提前休息");
   await assertNoOverflow(page);
   expect(flow.contractErrors).toEqual([]);
 });
@@ -309,7 +353,7 @@ test("date and store transitions require a choice before discarding unsaved amou
   expect(flow.records.has(`1:${yesterday}`)).toBe(false);
   expect(flow.records.get(`2:${yesterday}`)).toMatchObject({ daily_revenue: 77 });
   await navigation(page, 390).getByRole("link", { name: "首页", exact: true }).click();
-  await expect(homeState(page)).toContainText("今日尚未记录");
+  await expect(homeState(page)).toContainText("今天还没记账");
   await assertNoOverflow(page);
   expect(flow.contractErrors).toEqual([]);
 });

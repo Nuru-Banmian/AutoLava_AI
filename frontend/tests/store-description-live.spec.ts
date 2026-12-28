@@ -8,7 +8,7 @@ async function login(page: Page, username = process.env.AUTOLAVA_LIVE_USERNAME!,
   await page.getByLabel("用户名").fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "首页", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^(首页|记账工作台)$/ })).toBeVisible();
 }
 
 async function selectStore(page: Page, width: number, id: number, name: string) {
@@ -114,7 +114,9 @@ test("real account switching protects drafts and isolates a delayed old save res
   } })).json();
   const username = `second-admin-${Date.now()}`;
   const password = "Synthetic-password239";
-  expect((await page.request.post("/api/admin/users", { data: { username, password, role: "admin" } })).status()).toBe(201);
+  expect((await page.request.post("/api/admin/users", { data: {
+    username, password, role: "admin", store_ids: [store.id],
+  } })).status()).toBe(201);
   await page.goto("/admin");
   await selectStore(page, 1280, store.id, store.name);
   const description = page.getByLabel("门店描述", { exact: true });
