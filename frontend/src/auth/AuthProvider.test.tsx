@@ -47,7 +47,7 @@ function OwnerLoginProbe() {
 }
 
 describe("authenticated application shell", () => {
-  it.each([204, 503])("protects a description draft before logout and after a %i result", async (status) => {
+  it.each([204, 503])("protects a store name draft before logout and after a %i result", async (status) => {
     let logoutRequests = 0;
     server.use(
       http.get("/api/auth/me", () => HttpResponse.json(admin)),
@@ -55,7 +55,7 @@ describe("authenticated application shell", () => {
       http.get("/api/admin/income-categories", () => HttpResponse.json([])),
       http.get("/api/admin/stores", () => HttpResponse.json([{
         id: 1, name: "烘焙店", address: "Roma", latitude: "45", longitude: "9",
-        timezone: "Europe/Rome", is_active: true, description: "", description_revision: 1,
+        timezone: "Europe/Rome", is_active: true,
       }])),
       http.get("/api/income-config/1/current", () => HttpResponse.json({
         store_id: 1, enabled: false, revision: 1, items: [], formula: "总额记账",
@@ -66,19 +66,19 @@ describe("authenticated application shell", () => {
       }),
     );
     renderTestRouter("/admin");
-    const description = await screen.findByLabelText("门店描述");
-    fireEvent.change(description, { target: { value: "尚未保存的行业背景" } });
+    const storeName = await screen.findByLabelText("门店名称 烘焙店");
+    fireEvent.change(storeName, { target: { value: "修改后的店名" } });
     fireEvent.click(screen.getByRole("button", { name: "退出登录" }));
     const dialog = await screen.findByRole("alertdialog", { name: "放弃未保存的修改？" });
     expect(logoutRequests).toBe(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "继续编辑" }));
-    expect(description).toHaveValue("尚未保存的行业背景");
+    expect(storeName).toHaveValue("修改后的店名");
     fireEvent.click(screen.getByRole("button", { name: "退出登录" }));
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "放弃修改" }));
     await waitFor(() => expect(logoutRequests).toBe(1));
     if (status === 503) {
       expect(await screen.findByText("退出失败，请重试")).toBeVisible();
-      expect(description).toHaveValue("尚未保存的行业背景");
+      expect(storeName).toHaveValue("修改后的店名");
       fireEvent.click(within(screen.getByRole("navigation", { name: "主导航" })).getByRole("link", { name: "首页" }));
       expect(await screen.findByRole("alertdialog", { name: "放弃未保存的修改？" })).toBeVisible();
     }
@@ -368,7 +368,6 @@ describe("authenticated application shell", () => {
       "首页",
       "记账",
       "营业记录",
-      "AI 对话",
       "管理中心",
     ]);
     expect(within(mobile).getAllByRole("link").map((link) => link.textContent)).toEqual([

@@ -1,1 +1,0 @@
-"""Explicit memory proposal Agent."""

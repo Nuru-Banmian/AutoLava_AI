@@ -43,10 +43,21 @@ async def test_unreported_upgrade_preserves_history_and_survives_restart(tmp_pat
         before = connection.execute("SELECT * FROM store_daily_records ORDER BY id").fetchall()
         indexes = connection.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='store_daily_records'").fetchall()
         connection.commit()
+    assert migrate("0029").returncode == 0
+    legacy = tmp_path / "before_retirement.sqlite3"
+    with closing(sqlite3.connect(database)) as source, closing(sqlite3.connect(legacy)) as copy:
+        source.backup(copy)
+        copy.execute("UPDATE store_daily_records SET is_open='未统计', daily_revenue=NULL, wash_count=NULL WHERE id=1")
+        copy.commit()
+    downgrade = subprocess.run(
+        [sys.executable, "-m", "alembic", "downgrade", "0028"], cwd=backend,
+        env=environment | {"AUTOLAVA_DATABASE_PATH": str(legacy)}, capture_output=True, text=True,
+    )
+    assert downgrade.returncode != 0 and "unreported" in downgrade.stderr.lower()
     upgraded = migrate("head")
     assert upgraded.returncode == 0, upgraded.stderr
     with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0033_home_reminders",)
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0034_remove_chat",)
         assert connection.execute("SELECT * FROM store_daily_records ORDER BY id").fetchall() == before
         assert connection.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='store_daily_records'").fetchall() == indexes
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -94,7 +105,7 @@ async def test_unreported_upgrade_preserves_history_and_survives_restart(tmp_pat
     downgrade = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "0028"],
                                cwd=backend, env=environment, capture_output=True, text=True)
     assert downgrade.returncode != 0
-    assert "unreported" in downgrade.stderr.lower()
+    assert "cannot be recovered" in downgrade.stderr.lower()
     with closing(sqlite3.connect(database)) as connection:
-        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0029",)
+        assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == ("0034_remove_chat",)
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []

@@ -1,8 +1,7 @@
-"""Business outcomes over HTTP/SSE, no ORM fixtures or production logic reimplementation."""
+"""Business outcomes over HTTP, no ORM fixtures or production logic reimplementation."""
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-import json
 from uuid import uuid4
 
 import httpx
@@ -76,7 +75,6 @@ def test_login_store_permissions_and_revocation(owner, base_url):
         request(member, "GET", f"ledger/{private}/2025-01-01", 404)
         request(member, "GET", f"charts/{private}?start=2025-01-01&end=2025-01-04", 404)
         request(member, "GET", "admin/users", 403)
-        request(member, "GET", f"agent/{first}/conversation", 403)
         request(owner, "PATCH", f"admin/users/{user_id}", json={"store_ids": []})
         request(member, "PUT", f"ledger/{first}/2025-01-01", 401,
                 json={**version(saved), "is_open": "营业", "daily_revenue": 700})
@@ -198,122 +196,7 @@ def test_settlement_confirmation_month_and_reversal(owner):
     assert charts(owner, store_id)["income_summary"]["confirmed_settlement_income"] == 0
 
 
-def events(client, path, until=None):
-    # Stream while the real run executes; reconnect cursor is checked separately.
-    captured = []
-    with client.stream("GET", path) as response:
-        assert response.status_code == 200
-        assert response.headers["content-type"].startswith("text/event-stream")
-        block = {}
-        for line in response.iter_lines():
-            if not line:
-                if "data" in block:
-                    captured.append((int(block["id"]), block["event"], json.loads(block["data"])))
-                    if until and until(captured[-1]):
-                        break
-                block = {}
-            elif not line.startswith(":"):
-                key, value = line.split(":", 1)
-                block[key] = value.strip()
-    return captured
-
-
-def test_agent_receipts_charts_restore_and_reset_scope(owner, base_url):
-    store_id, other = store(owner), store(owner)
-    _, username = user(owner, [store_id, other], "admin")
-    save(owner, store_id, "2025-01-01", None, "未统计")
-    save(owner, store_id, "2025-01-02", 0)
-    save(owner, store_id, "2025-01-03", 81)
-    save(owner, other, "2025-01-03", 999)
-    base = f"agent/{store_id}"
-    submitted = request(owner, "POST", base + "/messages", 202, json={
-        "content": "查询2025年1月1至4日营业额并画图，另算0.1+0.2", "generation": 0,
-        "request_id": uuid4().hex,
-    })
-    run_path = base + f"/runs/{submitted['id']}"
-    captured = events(owner, run_path + "/events")
-    assert captured[-1][1] == "completed", captured
-    assert [payload["name"] for _, kind, payload in captured if kind == "tool"] == [
-        "read_skill", "store_data_catalog", "store_query", "calculate", "store_chart",
-    ]
-    assert all(payload["status"] == "completed" for _, kind, payload in captured if kind == "tool")
-    replay = events(owner, run_path + f"/events?after={captured[-2][0]}")
-    assert replay == captured[-1:]
-    complete = request(owner, "GET", run_path)
-    result_text = complete["output"].split("验收结果：", 1)[1]
-    notice = "\n\n本轮结果来自最新数据（本轮重新查询）。"
-    assert result_text.endswith(notice)
-    receipt = json.loads(result_text.removesuffix(notice))
-    assert receipt["calculation"] == {"result": "0.3", "exact": True}
-    assert "999" not in complete["output"]
-    conversation = request(owner, "GET", base + "/conversation")
-    assistant = conversation["messages"][-1]
-    assert assistant["role"] == "assistant"
-    assert assistant["content"] == complete["output"]
-    assert len(assistant["charts"]) == 1
-    chart_path = base + f"/messages/{assistant['id']}/charts/{assistant['charts'][0]['chart_id']}"
-    snapshot = request(owner, "GET", chart_path)
-    assert [point["values"]["total_revenue"]["exact"] for point in snapshot["payload"]["points"]] == [
-        None, "0", "81", None,
-    ]
-    # A fresh login observes durable chat/chart state, including after live ledger edits.
-    save(owner, store_id, "2025-01-03", 150)
-    with login(base_url, "ci-owner") as reopened, login(base_url, username) as other_admin:
-        assert request(reopened, "GET", chart_path) == snapshot
-        assert request(reopened, "GET", base + "/conversation")["messages"] == conversation["messages"]
-        assert request(other_admin, "GET", base + "/conversation")["messages"] == []
-        request(other_admin, "GET", chart_path, 404)
-        request(owner, "GET", f"agent/{other}/runs/{submitted['id']}", 404)
-        # Vary one scope dimension at a time: user-only/store-only resets must fail.
-        controls = []
-        for client, scope in ((other_admin, base), (owner, f"agent/{other}")):
-            second = request(client, "POST", scope + "/messages", 202, json={
-                "content": "查询并画图", "generation": 0, "request_id": uuid4().hex,
-            })
-            assert events(client, scope + f"/runs/{second['id']}/events")[-1][1] == "completed"
-            history = request(client, "GET", scope + "/conversation")
-            message = history["messages"][-1]
-            assert len(history["messages"]) == 2 and len(message["charts"]) == 1
-            saved_path = scope + f"/messages/{message['id']}/charts/{message['charts'][0]['chart_id']}"
-            controls.append((client, scope, history, saved_path, request(client, "GET", saved_path)))
-        reset = request(owner, "POST", base + "/conversation/reset", json={"generation": 0})
-        assert reset["generation"] == 1 and reset["messages"] == []
-        request(owner, "GET", chart_path, 404)
-        request(owner, "POST", base + "/messages", 409, json={
-            "content": "过期页面提交", "generation": 0, "request_id": uuid4().hex,
-        })
-        for client, scope, history, saved_path, saved in controls:
-            assert request(client, "GET", scope + "/conversation") == history
-            assert request(client, "GET", saved_path) == saved
-
-
-def test_agent_failure_and_reset_during_model_wait(owner):
-    store_id = store(owner)
-    save(owner, store_id, "2025-01-03", 81)
-    base = f"agent/{store_id}"
-    failed = request(owner, "POST", base + "/messages", 202, json={
-        "content": "模拟模型失败", "generation": 0, "request_id": uuid4().hex,
-    })
-    captured = events(owner, base + f"/runs/{failed['id']}/events")
-    assert captured[-1][1:] == ("failed", {"error_code": "model_unavailable"})
-    assert request(owner, "GET", base + f"/runs/{failed['id']}")["status"] == "failed"
-    history = request(owner, "GET", base + "/conversation")
-    assert [message["role"] for message in history["messages"]] == ["user"]
-    reset = request(owner, "POST", base + "/conversation/reset", json={"generation": 0})
-    payload = {"content": "查询并画图后等待重置", "generation": reset["generation"],
-               "request_id": uuid4().hex}
-    running = request(owner, "POST", base + "/messages", 202, json=payload)
-    replay = request(owner, "POST", base + "/messages", 202, json=payload)
-    assert replay["id"] == running["id"]
-    stream_path = base + f"/runs/{running['id']}/events"
-    captured = events(owner, stream_path,
-                      until=lambda event: event[1] == "delta" and
-                      event[2]["text"] == "等待重置信号")
-    assert captured[-1][2]["text"] == "等待重置信号"
-    assert request(owner, "GET", base + f"/runs/{running['id']}")["status"] == "running"
-    request(owner, "POST", base + "/conversation/reset", json={"generation": reset["generation"]})
-    fenced = request(owner, "GET", base + f"/runs/{running['id']}")
-    assert fenced["status"] == "failed" and fenced["error_code"] == "reset"
-    assert fenced["output"] == ""
-    conversation = request(owner, "GET", base + "/conversation")
-    assert conversation["messages"] == [] and conversation["run"] is None
+def test_retired_conversation_routes_are_not_registered(owner):
+    for path in ("conversation", "messages", "memories", "memory-jobs"):
+        request(owner, "GET", f"agent/1/{path}", 404)
+    request(owner, "POST", "agent/1/messages", 404, json={})

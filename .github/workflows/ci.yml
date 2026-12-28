@@ -76,7 +76,7 @@ jobs:
         run: uv run --frozen ruff check . ../scripts/ci_gate.py
       - name: Validate database migrations
         run: uv run --frozen alembic upgrade head
-      - name: Run independent HTTP and SSE acceptance
+      - name: Run independent HTTP acceptance
         run: uv run --frozen pytest acceptance -q --durations=10 --junitxml=acceptance-results.xml
       - name: Upload acceptance diagnostics
         if: ${{ failure() && !cancelled() }}

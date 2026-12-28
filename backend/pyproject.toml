@@ -10,15 +10,11 @@ dependencies = [
   "alembic",
   "aiosqlite",
   "bcrypt",
-  "cryptography",
   "fastapi",
   "httpx",
-  "langgraph>=1.0,<2",
   "openpyxl",
   "pydantic-settings",
   "pyjwt",
-  "pyyaml",
-  "qdrant-client>=1.17,<2",
   "sqlalchemy>=2,<3",
   "tzdata; sys_platform == 'win32'",
   "uvicorn[standard]",
@@ -26,6 +22,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+  "pyyaml",
   "pytest",
   "pytest-asyncio",
   "pytest-cov",

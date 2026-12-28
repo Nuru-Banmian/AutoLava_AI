@@ -10,7 +10,6 @@ from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import app.models.agent  # noqa: F401 - register all tables before the session schema fixture
 
 from app.models.identity import Store, StoreMember, User
 from app.models.ledger import IncomeCategory, StoreDailyRecord

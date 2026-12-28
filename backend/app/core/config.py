@@ -28,42 +28,6 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cors_origins: list[str] = ["http://localhost:5173"]
     weather_max_inflight: int = Field(default=4, ge=1, le=32)
-    # Each workload has its own deployment parameters. No paid model is selected implicitly.
-    agent_chat_base_url: str = ""
-    agent_chat_api_key: SecretStr = SecretStr("")
-    agent_chat_model: str = ""
-    agent_chat_enable_thinking: bool | None = False
-    agent_memory_base_url: str = ""
-    agent_memory_api_key: SecretStr = SecretStr("")
-    agent_memory_model: str = ""
-    agent_memory_enable_thinking: bool | None = None
-    agent_memory_max_calls: int = Field(default=2, ge=1, le=3)
-    agent_memory_timeout_seconds: float = Field(default=30, gt=0, le=120)
-    agent_memory_context_chars: int = Field(default=18000, ge=8000, le=64000)
-    agent_memory_output_chars: int = Field(default=4000, ge=500, le=8000)
-    agent_memory_output_tokens: int = Field(default=8192, ge=1, le=8192)
-    agent_embedding_base_url: str = ""
-    agent_embedding_api_key: SecretStr = SecretStr("")
-    agent_embedding_model: str = ""
-    agent_embedding_dimensions: int | None = Field(default=None, ge=1)
-    agent_embedding_timeout_seconds: float = Field(default=10, gt=0, le=30)
-    # Empty path disables vector retrieval. Local storage permits only one process.
-    agent_vector_path: Path | None = None
-    agent_vector_url: str = ""
-    agent_vector_api_key: SecretStr = SecretStr("")
-    agent_vector_index_version: int = Field(default=1, ge=1)
-    agent_index_max_attempts: int = Field(default=3, ge=1, le=5)
-    agent_index_poll_seconds: float = Field(default=2, ge=0.1, le=60)
-    agent_max_calls: int = Field(default=2, ge=1, le=3)
-    agent_max_steps: int = Field(default=8, ge=1, le=12)
-    agent_max_tool_calls: int = Field(default=8, ge=1, le=16)
-    agent_timeout_seconds: float = Field(default=60, gt=0, le=180)
-    # Full query/chart schemas, catalog and three small result pages need
-    # headroom in addition to the protected answer/control reserve.
-    agent_context_chars: int = Field(default=48000, ge=8000, le=64000)
-    agent_output_chars: int = Field(default=16000, ge=1, le=32000)
-    agent_output_tokens: int = Field(default=4096, ge=1, le=8192)
-
     @property
     def baidu_backup_root(self) -> Path:
         return self.database_path.parent / ".baidu-backup"

@@ -194,7 +194,7 @@ function Save-Hash([string]$Marker, [string]$Hash) {
 
 function Test-BackendDependencies {
     if (-not (Test-Path -LiteralPath $BackendPython)) { return $false }
-    $probe = "import alembic.__main__, aiosqlite, bcrypt, cryptography, fastapi, httpx, openpyxl, pydantic_settings, jwt, sqlalchemy, uvicorn; import uvicorn.loops.auto, uvicorn.protocols.http.auto, uvicorn.protocols.websockets.auto"
+    $probe = "import alembic.__main__, aiosqlite, bcrypt, fastapi, httpx, openpyxl, pydantic_settings, jwt, sqlalchemy, uvicorn; import uvicorn.loops.auto, uvicorn.protocols.http.auto, uvicorn.protocols.websockets.auto"
     # A matching manifest hash does not guarantee that the venv is still intact.
     try {
         & $BackendPython -c $probe *> $null

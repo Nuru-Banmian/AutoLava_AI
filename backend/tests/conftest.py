@@ -24,7 +24,6 @@ from app.services.weather import OpenMeteoProvider, WeatherService
 import app.models.ledger  # noqa: F401
 import app.models.operations  # noqa: F401
 import app.models.settlement  # noqa: F401
-import app.models.agent  # noqa: F401
 
 UserFactory = Callable[..., Awaitable[User]]
 StoreFactory = Callable[..., Awaitable[Store]]

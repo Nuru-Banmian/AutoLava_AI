@@ -1,4 +1,4 @@
-"""Display precision shared by business analytics and projected Agent queries."""
+"""Display precision for business analytics."""
 
 from decimal import ROUND_HALF_UP, Decimal
 

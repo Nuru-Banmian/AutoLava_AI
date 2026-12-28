@@ -2,74 +2,12 @@
 
 import argparse
 import asyncio
-import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from uuid import uuid4
 
 USERNAME = "ci-owner"
 PASSWORD = "ci-acceptance-password"
-
-
-class ScriptedModel:
-    """Speak the model protocol; tool execution and persistence remain production code.
-
-    Receipts are echoed, never synthesized, so tests can observe actual query/calculation
-    results through the public chat API. No database or production service imports here.
-    """
-
-    model_name = "acceptance-script"
-
-    @staticmethod
-    def call(name, arguments):
-        from app.agents.providers.bailian import ToolCall
-
-        return ToolCall(uuid4().hex, name, json.dumps(arguments))
-
-    async def stream_plan(self, messages, schemas):
-        yield self.call("plan_response", {"kind": "query", "queries": []})
-
-    async def stream_tools(self, messages, schemas):
-        question = next(message["content"] for message in reversed(messages)
-                        if message["role"] == "user")
-        if "模拟模型失败" in question:
-            from app.agents.providers.bailian import ModelFailure
-
-            raise ModelFailure("model_unavailable")
-        receipts = {}
-        names = {}
-        for message in messages:
-            if message.get("tool_calls"):
-                names = {call["id"]: call["function"]["name"]
-                         for call in message["tool_calls"]}
-            elif message["role"] == "tool":
-                receipts[names[message["tool_call_id"]]] = json.loads(message["content"])
-        if "store_data_catalog" not in receipts:
-            yield self.call("store_data_catalog", {})
-        elif "store_query" not in receipts:
-            yield self.call("store_query", {
-                "catalog_version": receipts["store_data_catalog"]["catalog_version"],
-                "targets": [{"id": "daily", "domain": "daily_ledger",
-                             "range": {"start": "2025-01-01", "end": "2025-01-04"},
-                             "metrics": ["total_revenue"], "group_by": ["day"]}],
-            })
-        elif "calculate" not in receipts:
-            yield self.call("calculate", {"expression": "0.1 + 0.2"})
-        elif "store_chart" not in receipts:
-            yield self.call("store_chart", {
-                "operation": "create",
-                "result_ref": receipts["store_query"]["targets"][0]["result_ref"],
-                "dimension": "day", "series": ["total_revenue"],
-                "type": "line", "title": "验收营业额",
-            })
-        else:
-            if "等待重置" in question:
-                yield "等待重置信号"
-                await asyncio.sleep(30)  # Reset must cancel this external wait.
-            yield "验收结果：" + json.dumps({
-                "query": receipts["store_query"], "calculation": receipts["calculate"],
-            }, ensure_ascii=False)
 
 
 class OfflineWeather:
@@ -111,7 +49,7 @@ def serve(data_dir, port):
     asyncio.run(seed_owner())
     from app.main import create_app
 
-    uvicorn.run(create_app(agent_model=ScriptedModel(), weather_service=OfflineWeather()),
+    uvicorn.run(create_app(weather_service=OfflineWeather()),
                 host="127.0.0.1", port=port, log_level="warning")
 
 

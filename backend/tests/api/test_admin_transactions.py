@@ -3,12 +3,13 @@ import os
 import sqlite3
 import subprocess
 import sys
-from contextlib import closing
+from contextlib import asynccontextmanager, closing
 from pathlib import Path
 
 import bcrypt
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core import database
@@ -16,13 +17,60 @@ from app.core.config import get_settings
 from app.main import create_app
 
 
-async def test_scope_is_rechecked_after_another_connection_holds_sqlite_writer(tmp_path):
-    from sqlalchemy import event
-    from tests.api.test_agent_chat import StreamingModel, chat_app
+@asynccontextmanager
+async def scoped_admins(tmp_path):
+    db_path = tmp_path / "scopes.sqlite3"
+    for revision in ("0022", "head"):
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", revision],
+            cwd=Path(__file__).parents[2],
+            env=os.environ | {"AUTOLAVA_DATABASE_PATH": str(db_path)},
+            check=True, capture_output=True,
+        )
+        if revision == "0022":
+            with closing(sqlite3.connect(db_path)) as db, db:
+                # Seed cheap real hashes; application-created passwords retain their cost.
+                password_hash = bcrypt.hashpw(b"Password123", bcrypt.gensalt(rounds=4)).decode()
+                for index, role in enumerate(("admin", "admin", "user"), 1):
+                    db.execute(
+                        "INSERT INTO users (auth_identity, username, password_hash, role, is_active) "
+                        "VALUES (?, ?, ?, ?, 1)",
+                        (f"{index:064x}", f"user-{index}", password_hash, role),
+                    )
+                for name in ("门店甲", "门店乙"):
+                    db.execute(
+                        "INSERT INTO stores (name, address, latitude, longitude, timezone, "
+                        "is_active, income_items_enabled) VALUES (?, 'Roma', 45, 9, 'Europe/Rome', 1, 0)",
+                        (name,),
+                    )
+    # These legacy administrators retain both pre-upgrade stores via the real initializer.
+    subprocess.run(
+        [sys.executable, "-m", "app.scripts.initialize_permissions"],
+        cwd=Path(__file__).parents[2],
+        env=os.environ | {"AUTOLAVA_DATABASE_PATH": str(db_path), "AUTOLAVA_BOOTSTRAP_USERNAME": "user-3"},
+        check=True, capture_output=True,
+    )
+    engine = create_async_engine(database.sqlite_url(db_path))
+    event.listen(engine.sync_engine, "connect", database.configure_sqlite)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    app = create_app(session_factory=factory)
 
-    async with chat_app(tmp_path, StreamingModel()) as (client, app, sessions):
+    async def session_dependency():
+        async with factory() as session:
+            yield session
+
+    app.dependency_overrides[database.get_session] = session_dependency
+    try:
+        async with AsyncClient(transport=ASGITransport(app), base_url="http://testserver") as client:
+            await client.post("/api/auth/login", json={"username": "user-1", "password": "Password123"})
+            yield client, engine
+    finally:
+        await engine.dispose()
+
+
+async def test_scope_is_rechecked_after_another_connection_holds_sqlite_writer(tmp_path):
+    async with scoped_admins(tmp_path) as (client, engine):
         waiting = asyncio.Event()
-        engine = sessions.kw["bind"]
 
         @event.listens_for(engine.sync_engine, "before_cursor_execute")
         def detect_writer_wait(_connection, _cursor, statement, *_args):

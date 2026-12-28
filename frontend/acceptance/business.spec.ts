@@ -112,49 +112,32 @@ test("记账保存、刷新与真实零转未统计", async ({ page, request }) 
   await fitsScreen(page);
 });
 
-test("AI 对话图表准确值、刷新恢复与重置", async ({ page, request }) => {
+test("管理员侧栏与手机更多不再提供旧对话入口", async ({ page, request }) => {
   const { username, storeId } = await identity(request, "admin");
-  const config = await request.get(`/api/ledger/${storeId}/2025-01-03/form-config`);
-  expect(config.status()).toBe(200);
-  const created = await request.put(`/api/ledger/${storeId}/2025-01-03`, { data: {
-    expected_identity: null, expected_revision: null,
-    expected_config_revision: (await config.json()).config_revision,
-    is_open: "营业", daily_revenue: 81,
-  } });
-  expect(created.status()).toBe(201);
   await signIn(page, username, storeId);
+  if (page.viewportSize()!.width < 768) await page.getByText("更多", { exact: true }).click();
+  await expect(page.getByRole("link", { name: "管理中心", exact: true })).toBeVisible();
+  await expect(page.getByText("AI 对话", { exact: true })).toHaveCount(0);
   await page.goto("/ai");
-  await page.getByLabel("发送消息", { exact: true }).fill("查询2025年1月1至4日营业额并画图，另算0.1+0.2");
-  await page.getByRole("button", { name: "发送", exact: true }).click();
-  await expect(page.getByText("回答已完成并保存", { exact: true })).toBeVisible();
-  const chart = page.getByRole("figure", { name: "验收营业额" });
-  await page.locator("[data-chart-id]").scrollIntoViewIfNeeded();
-  await expect(chart).toBeVisible();
-  await chart.getByLabel("验收营业额查看日期").selectOption("2");
-  await expect(chart.getByRole("status", { name: "图表数据" })).toContainText("81 EUR");
+  await expect(page.getByText("404 Not Found", { exact: true })).toBeVisible();
+  await page.goto("/database");
+  const views = page.getByRole("group", { name: "营业记录视图" });
+  await page.getByLabel("月份", { exact: true }).fill("2025-02");
+  await page.getByRole("button", { name: "下一页" }).click();
+  await views.getByRole("button", { name: "经营分析" }).click();
+  await page.reload();
+  await expect(page.getByLabel("月份", { exact: true })).toHaveValue("2025-02");
+  await views.getByRole("button", { name: "记录", exact: true }).click();
+  await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
   await fitsScreen(page);
-  await page.reload();
-  await expect(page.getByText("回答已完成并保存", { exact: true })).toBeVisible();
-  await page.locator("[data-chart-id]").scrollIntoViewIfNeeded();
-  await chart.getByLabel("验收营业额查看日期").selectOption("0");
-  await expect(chart.getByRole("status", { name: "图表数据" })).toContainText("未知");
-  await page.getByRole("button", { name: "重置对话", exact: true }).click();
-  await expect(page.locator('[aria-label="聊天记录"] article')).toHaveCount(0);
-  await expect(chart).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByLabel("发送消息", { exact: true })).toBeVisible();
-  await expect(page.locator('[aria-label="聊天记录"] article')).toHaveCount(0);
 });
 
-test("普通用户直接进入管理员与 AI 页面仍被隔离", async ({ page, request }) => {
+test("普通用户直接进入管理员页面仍被隔离", async ({ page, request }) => {
   const { username, storeId } = await identity(request, "user");
   await signIn(page, username, storeId);
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "用户管理", exact: true })).toHaveCount(0);
-  await page.goto("/ai");
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByLabel("发送消息", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "主导航", exact: true }).or(
     page.getByRole("navigation", { name: "移动导航", exact: true }),
   ).filter({ visible: true })).toBeVisible();
