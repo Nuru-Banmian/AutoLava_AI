@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { AccessibleStore, ChartsResponse, RecordSnapshot, UserRole } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
 import { downloadBusinessRecords } from "@/lib/business-record-export";
+import { AnalysisPage } from "@/pages/AnalysisPage";
 import { BusinessRecordsPage } from "@/pages/BusinessRecordsPage";
 import { useStore } from "@/stores/StoreProvider";
 
@@ -89,6 +90,10 @@ function setRole(role: UserRole) {
   });
 }
 
+function TestPage() {
+  return useLocation().pathname === "/analysis" ? <AnalysisPage /> : <BusinessRecordsPage />;
+}
+
 function LocationProbe() {
   const location = useLocation();
   return <div aria-label="路由状态">{location.pathname}{location.search}|{JSON.stringify(location.state)}</div>;
@@ -107,7 +112,7 @@ function renderPage(role: UserRole = "admin", initialEntry: TestInitialEntry = "
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const result = render(
     <MemoryRouter initialEntries={[initialEntry]}>
-      <QueryClientProvider client={client}><BusinessRecordsPage /><LocationProbe /></QueryClientProvider>
+      <QueryClientProvider client={client}><TestPage /><LocationProbe /></QueryClientProvider>
     </MemoryRouter>,
   );
   return { ...result, client };
@@ -133,9 +138,7 @@ describe("BusinessRecordsPage", () => {
       http.get("/api/database/1/records", () => HttpResponse.json(databaseResponse([record]))),
       http.get("/api/charts/1", () => HttpResponse.json(chartsPayload)),
     );
-    renderPage();
-    await screen.findByText("第 1 / 2 页");
-    fireEvent.click(screen.getByRole("button", { name: "经营分析" }));
+    renderPage("admin", "/analysis");
     const date = await screen.findByRole("button", { name: "2026-07-01 未录入 —" });
     fireEvent.click(date);
     const detail = await screen.findByRole("region", { name: "2026-07-01 营业记录详情" });
@@ -144,7 +147,9 @@ describe("BusinessRecordsPage", () => {
     fireEvent.click(within(detail).getByRole("button", { name: "返回记录" }));
     await screen.findByText("第 2 / 2 页");
     await waitFor(() => expect(screen.getByRole("button", { name: "2026年7月1日 星期三，未录入，—" })).toHaveFocus());
-    expect(screen.getByRole("button", { name: "记录" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("group", { name: "营业记录视图" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "返回经营分析" }));
+    expect(await screen.findByRole("region", { name: "营业日历" })).toBeInTheDocument();
   });
   it("keeps the manually chosen page after a linked date's background refresh", async () => {
     let revenue = 100;
@@ -176,19 +181,20 @@ describe("BusinessRecordsPage", () => {
     expect(screen.queryByRole("region", { name: "2026-07-01 营业记录详情" })).not.toBeInTheDocument();
   });
 
-  it("keeps the chosen analysis view when a linked date's records refresh in the background", async () => {
-    let revenue = 100;
-    server.use(
-      http.get("/api/database/1/records", () => HttpResponse.json(databaseResponse([{ ...record, daily_revenue: revenue }]))),
-      http.get("/api/charts/1", () => HttpResponse.json(chartsPayload)),
-    );
-    const view = renderPage("admin", "/database?date=2026-07-14");
-    await screen.findByRole("region", { name: "2026-07-14 营业记录详情" });
-    fireEvent.click(screen.getByRole("button", { name: "经营分析" }));
-    revenue = 200;
-    await view.client.invalidateQueries({ queryKey: ["database", "records", 1] });
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    expect(screen.getByRole("button", { name: "经营分析" })).toHaveAttribute("aria-pressed", "true");
+  it("filters and exports independently without loading the record list", async () => {
+    const requests: URL[] = [];
+    server.use(http.get("/api/charts/1", ({ request }) => {
+      requests.push(new URL(request.url));
+      return HttpResponse.json(chartsPayload);
+    }));
+    renderPage("admin", "/analysis");
+    await screen.findByText("现金");
+    fireEvent.click(screen.getByRole("button", { name: "前一月" }));
+    await waitFor(() => expect(requests.at(-1)?.searchParams.get("start")).toBe("2026-06-01"));
+    expect(requests.at(-1)?.searchParams.get("end")).toBe("2026-06-30");
+    fireEvent.click(screen.getByRole("button", { name: "导出当前范围" }));
+    await waitFor(() => expect(downloadBusinessRecords).toHaveBeenCalledWith(1, { start: "2026-06-01", end: "2026-06-30" }));
+    expect(screen.queryByRole("group", { name: "营业记录视图" })).not.toBeInTheDocument();
   });
 
   it("retains analysis amounts after a failed refresh and offers its own retry", async () => {
@@ -199,8 +205,7 @@ describe("BusinessRecordsPage", () => {
         ? HttpResponse.json({ detail: "offline" }, { status: 503 })
         : HttpResponse.json(chartsPayload)),
     );
-    const view = renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "经营分析" }));
+    const view = renderPage("admin", "/analysis");
     await screen.findByText("现金");
     failing = true;
     await view.client.invalidateQueries({ queryKey: ["charts", 1] });
@@ -209,8 +214,6 @@ describe("BusinessRecordsPage", () => {
     failing = false;
     fireEvent.click(screen.getByRole("button", { name: "重试经营分析" }));
     await waitFor(() => expect(screen.queryByText("刷新经营分析失败，当前显示上次取得的数据。")).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "记录" }));
-    expect(screen.getByRole("button", { name: "2026年7月14日 星期二，营业，€100" })).toBeInTheDocument();
   });
 
   it("opens a valid linked date on its fifteen-date page and returns focus to that record", async () => {
@@ -385,10 +388,7 @@ describe("BusinessRecordsPage", () => {
     expect(recordRequests[0].searchParams.get("start")).toBe("2026-06-01");
     expect(recordRequests[0].searchParams.get("end")).toBe("2026-06-30");
     expect(await screen.findByRole("region", { name: "2026-06-15 营业记录详情" })).toHaveTextContent("2026年6月15日 星期一");
-    await waitFor(() => {
-      expect(chartRequests.at(-1)?.searchParams.get("start")).toBe("2026-06-01");
-      expect(chartRequests.at(-1)?.searchParams.get("end")).toBe("2026-06-30");
-    });
+    expect(chartRequests).toHaveLength(0);
     await waitFor(() => expect(screen.getByLabelText("路由状态")).toHaveTextContent("/database?date=2026-06-15|null"));
     fireEvent.click(within(screen.getByRole("region", { name: "2026-06-15 营业记录详情" })).getByRole("button", { name: "返回记录" }));
     await waitFor(() => expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 320 }));
@@ -484,7 +484,7 @@ describe("BusinessRecordsPage", () => {
     expect(screen.queryByText(/管理 2026-07-14 记录/)).not.toBeInTheDocument();
   });
 
-  it("selects the new page or range's first record and keeps analysis synchronized with record filters", async () => {
+  it("selects the new page or range's first record without querying analysis", async () => {
     const recordRequests: URL[] = [];
     const chartRequests: URL[] = [];
     server.use(
@@ -503,22 +503,18 @@ describe("BusinessRecordsPage", () => {
     );
     renderPage();
     await screen.findByRole("heading", { name: "2026年7月14日 星期二" });
-    await waitFor(() => expect(chartRequests).toHaveLength(1));
-    expect(chartRequests[0].searchParams.get("start")).toBe("2026-07-01");
-    expect(chartRequests[0].searchParams.get("end")).toBe("2026-07-31");
+    expect(chartRequests).toHaveLength(0);
     expect(screen.queryByLabelText("经营分析日期范围")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "下一页" }));
     expect(await screen.findByText("第 2 / 2 页")).toBeInTheDocument();
     expect(screen.getAllByText("暂无可查看记录")).toHaveLength(1);
-    expect(chartRequests).toHaveLength(1);
+    expect(chartRequests).toHaveLength(0);
 
     fireEvent.click(within(screen.getByLabelText("记录筛选")).getByRole("button", { name: "前一月" }));
     expect(await screen.findByRole("heading", { name: "2026年6月30日 星期二" })).toBeInTheDocument();
     expect(recordRequests.at(-1)?.searchParams.get("page")).toBe("1");
-    await waitFor(() => expect(chartRequests.at(-1)?.searchParams.get("start")).toBe("2026-06-01"));
-    expect(chartRequests.at(-1)?.searchParams.get("end")).toBe("2026-06-30");
-    expect(chartRequests.at(-1)?.searchParams.get("bucket")).toBe("day");
+    expect(chartRequests).toHaveLength(0);
   });
 
   it("keeps analysis usable when records fail and keeps records usable when analysis fails", async () => {
@@ -526,12 +522,12 @@ describe("BusinessRecordsPage", () => {
       http.get("/api/database/1/records", () => HttpResponse.json({ detail: "records failed" }, { status: 500 })),
       http.get("/api/charts/1", () => HttpResponse.json(chartsPayload)),
     );
-    const first = renderPage();
-    fireEvent.click(screen.getByRole("button", { name: "经营分析" }));
+    const first = renderPage("admin", "/analysis");
     expect(await screen.findByText("现金")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "记录" }));
-    expect(await screen.findByRole("button", { name: "重试" })).toBeInTheDocument();
     first.unmount();
+    const failed = renderPage();
+    expect(await screen.findByRole("button", { name: "重试" })).toBeInTheDocument();
+    failed.unmount();
 
     server.use(
       http.get("/api/database/1/records", () => HttpResponse.json(databaseResponse([record]))),
@@ -539,11 +535,10 @@ describe("BusinessRecordsPage", () => {
     );
     renderPage();
     expect(await screen.findByRole("heading", { name: "2026年7月14日 星期二" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "经营分析" }));
-    expect(await screen.findByRole("button", { name: "重试经营分析" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重试经营分析" })).not.toBeInTheDocument();
   });
 
-  it("offers backfill alongside usable analysis for an empty record range", async () => {
+  it("offers backfill without an analysis tab for an empty record range", async () => {
     server.use(
       http.get("/api/database/1/records", () => HttpResponse.json(databaseResponse([]))),
       http.get("/api/charts/1", () => HttpResponse.json(chartsPayload)),
@@ -553,7 +548,7 @@ describe("BusinessRecordsPage", () => {
     await waitFor(() => expect(screen.getAllByText("暂无可查看记录")).toHaveLength(2));
     expect(screen.getAllByRole("link", { name: "补记记录" })).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: "补记记录" })[0]).toHaveAttribute("href", "/ledger?date=2026-07-17");
-    expect(screen.getByRole("button", { name: "经营分析" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "经营分析" })).not.toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("link", { name: "补记记录" })[0]);
     expect(screen.getByLabelText("路由状态")).toHaveTextContent("/ledger?date=2026-07-17");
     expect(screen.getByLabelText("路由状态")).toHaveTextContent('"returnToBusinessRecords"');
@@ -653,7 +648,7 @@ describe("BusinessRecordsPage", () => {
     );
     renderPage();
     await screen.findByRole("heading", { name: "2026年7月14日 星期二" });
-    await waitFor(() => expect(chartRequests).toBe(1));
+    expect(chartRequests).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "删除记录" }));
     expect(await screen.findByRole("heading", { name: "确认永久删除记录？" })).toBeInTheDocument();
     expect(screen.queryByText(/管理 2026-07-14 记录/)).not.toBeInTheDocument();
@@ -662,7 +657,7 @@ describe("BusinessRecordsPage", () => {
     expect(new URL(deleteUrl).search).toBe("");
     expect(await screen.findByRole("status")).toHaveTextContent("删除成功");
     expect((await screen.findAllByText("暂无可查看记录")).length).toBeGreaterThan(0);
-    await waitFor(() => expect(chartRequests).toBe(2));
+    expect(chartRequests).toBe(0);
     const remainingDetail = screen.getByRole("complementary");
     expect(remainingDetail).toHaveTextContent("未录入");
     expect(within(remainingDetail).queryByRole("button", { name: "删除记录" })).not.toBeInTheDocument();
