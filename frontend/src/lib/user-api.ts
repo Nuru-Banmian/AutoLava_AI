@@ -17,7 +17,7 @@ export async function loadLedgerRecord(storeId: number, date: string, signal?: A
   try {
     return await api<RecordSnapshot>(`/ledger/${storeId}/${date}`, { signal });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
+    if (error instanceof ApiError && error.status === 404 && error.detail !== "Store not found") return null;
     throw error;
   }
 }

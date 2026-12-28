@@ -81,15 +81,6 @@ async def initialize_demo(
             income_items_enabled=True,
             company_settlement_enabled=True,
             wash_count_enabled=True,
-            description=(
-                "虚构演示门店，位于意大利北部城市的住宅与物流混合片区，主营自助洗车和车辆护理。"
-                "全部经营与天气记录均为模拟数据，不代表真实门店或天气观测。"
-                "周末客流通常较高，春秋需求较旺，冬季与雨天客流较少；"
-                "客户积累带来两年约18%的温和增长，日常仍有随机波动。"
-                "双月设备保养及节日休息，部分日期提前收工或计数器漏报。"
-                "两家虚构车队按月结算，历史账款大多已到账，近期保留待到账应收款。"
-                "这些人为设定用于演示，不应作为真实经营的因果证据或预测。"
-            ),
         )
         user = User(username=username, password_hash=password_hash, role="admin")
         session.add_all([store, user])

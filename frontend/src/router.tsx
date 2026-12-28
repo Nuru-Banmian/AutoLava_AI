@@ -6,11 +6,11 @@ import { AppShell } from "@/layouts/AppShell";
 import { StoreProvider } from "@/stores/StoreProvider";
 
 const AdminPage = lazy(() => import("@/pages/AdminPage").then((module) => ({ default: module.AdminPage })));
-const AgentChatPage = lazy(() => import("@/pages/AgentChatPage").then((module) => ({ default: module.AgentChatPage })));
 const LoginPage = lazy(() => import("@/pages/LoginPage").then((module) => ({ default: module.LoginPage })));
 const HomePage = lazy(() => import("@/pages/HomePage").then((module) => ({ default: module.HomePage })));
 const LedgerPage = lazy(() => import("@/pages/LedgerPage").then((module) => ({ default: module.LedgerPage })));
 const MorePage = lazy(() => import("@/pages/MorePage").then((module) => ({ default: module.MorePage })));
+const AnalysisPage = lazy(() => import("@/pages/AnalysisPage").then((module) => ({ default: module.AnalysisPage })));
 const BusinessRecordsPage = lazy(() => import("@/pages/BusinessRecordsPage").then((module) => ({ default: module.BusinessRecordsPage })));
 const AccountPasswordPage = lazy(() => import("@/pages/AccountPasswordPage").then((module) => ({ default: module.AccountPasswordPage })));
 const CompanySettlementPage = lazy(() => import("@/pages/CompanySettlementPage").then((module) => ({ default: module.CompanySettlementPage })));
@@ -61,11 +61,11 @@ const routes: RouteObject[] = [{
       { index: true, element: <Page><HomePage /></Page> },
       { path: "ledger", element: <Page><LedgerPage /></Page> },
       { path: "settlements", element: <Page><CompanySettlementPage /></Page> },
+      { path: "analysis", element: <Page><AnalysisPage /></Page> },
       { path: "database", element: <Page><BusinessRecordsPage /></Page> },
       { path: "more", element: <MoreRoute /> },
       { path: "account/password", element: <Page><AccountPasswordPage /></Page> },
       { path: "admin", element: <AdminRoute /> },
-      { path: "ai", element: <Page><AgentChatPage /></Page> },
     ] },
   ],
 }];

@@ -8,10 +8,15 @@ export interface BusinessRecordsViewState {
   selectedDate: string | null;
   mobileRecordDate: string | null;
   scrollY: number;
+  analysisSearch?: string;
 }
 
 export interface LedgerLocationState {
   returnToBusinessRecords?: BusinessRecordsViewState;
+}
+
+export function analysisParams(storeId: number, mode: RecordRangeMode, range: DateRange) {
+  return new URLSearchParams({ store: String(storeId), mode, ...range });
 }
 
 export interface BusinessRecordsLocationState {
@@ -44,6 +49,7 @@ function isBusinessRecordsViewState(value: unknown): value is BusinessRecordsVie
   if (!value || typeof value !== "object") return false;
   const candidate = value as Partial<BusinessRecordsViewState>;
   return Number.isInteger(candidate.storeId) && candidate.storeId! > 0
+    && (candidate.analysisSearch === undefined || typeof candidate.analysisSearch === "string")
     && isRecordRangeMode(candidate.recordMode)
     && isDateRange(candidate.range)
     && Number.isInteger(candidate.page) && candidate.page! > 0

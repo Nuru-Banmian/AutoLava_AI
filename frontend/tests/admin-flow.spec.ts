@@ -229,9 +229,10 @@ test("owner configures shared-store income, a user membership, and a mapped stor
   const newUserEditor = page.getByRole("heading", { name: "新建用户" }).locator("..");
   await newUserEditor.getByLabel("用户名").fill("operator");
   await newUserEditor.getByLabel("初始密码").fill("operator-123");
+  await newUserEditor.getByLabel("管理归属").selectOption("1");
   await newUserEditor.getByLabel("Roma").check();
   await newUserEditor.getByRole("button", { name: "添加用户" }).click();
-  await expect.poll(() => capture.createdUser).toEqual({ username: "operator", password: "operator-123", role: "user", store_ids: [1] });
+  await expect.poll(() => capture.createdUser).toEqual({ username: "operator", password: "operator-123", role: "user", store_ids: [1], manager_id: 1, editor_ids: [] });
   await expect(page.getByRole("heading", { name: "编辑 operator" })).toBeVisible();
   const editUserEditor = page.getByRole("heading", { name: "编辑 operator" }).locator("..");
   const userActions = page.getByTestId("user-editor-actions");
@@ -246,7 +247,7 @@ test("owner configures shared-store income, a user membership, and a mapped stor
   await expect(page.getByText(/该用户有历史记录.*永久删除/)).toHaveCount(0);
   await editUserEditor.getByLabel("重置密码（可选）").fill("operator-reset");
   await editUserEditor.getByRole("button", { name: "保存用户" }).click();
-  await expect.poll(() => capture.updatedUser).toEqual({ role: "user", is_active: true, store_ids: [1], password: "operator-reset" });
+  await expect.poll(() => capture.updatedUser).toEqual({ role: "user", is_active: true, store_ids: [1], manager_id: 1, editor_ids: [], password: "operator-reset" });
   await editUserEditor.getByLabel("账号启用").uncheck();
   await page.getByRole("tab", { name: "门店与收入" }).click();
   const unsavedChanges = page.getByRole("alertdialog", { name: "放弃未保存的修改？" });
@@ -263,7 +264,7 @@ test("owner configures shared-store income, a user membership, and a mapped stor
   await page.getByRole("button", { name: "Milano, Italia" }).click();
   await page.getByRole("button", { name: "确认位置" }).click();
   await page.getByRole("button", { name: "添加门店" }).click();
-  await expect.poll(() => capture.createdStore).toEqual({ name: "Milano", description: "", address: "Milano, Italia", latitude: 45.4642, longitude: 9.19, timezone: "Europe/Rome" });
+  await expect.poll(() => capture.createdStore).toEqual({ name: "Milano", address: "Milano, Italia", latitude: 45.4642, longitude: 9.19, timezone: "Europe/Rome" });
   await page.goto("/");
   const globalStorePicker = page.getByTestId("desktop-store-picker").getByRole("combobox", { name: "门店" });
   await expect(globalStorePicker).toBeVisible();

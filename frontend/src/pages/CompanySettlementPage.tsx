@@ -1,7 +1,7 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, MoreHorizontal } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 
 import { api, ApiError, friendlyApiError } from "@/api/client";
@@ -540,7 +540,13 @@ export function CompanySettlementPage() {
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
   const [failedAction, setFailedAction] = useState<(() => void) | null>(null);
-  const [month, setMonth] = useState(() => (selected ? monthInTimezone(selected.timezone) : ""));
+  const [params] = useSearchParams();
+  const localMonth = selected ? monthInTimezone(selected.timezone) : "";
+  const linkedMonth = params.get("month") ?? "";
+  const initialMonth = params.get("store") === String(selected?.id)
+    && /^\d{4}-(0[1-9]|1[0-2])$/.test(linkedMonth) && linkedMonth <= localMonth
+    ? linkedMonth : localMonth;
+  const [month, setMonth] = useState(initialMonth);
   const [companyId, setCompanyId] = useState("");
   const [amount, setAmount] = useState("");
   const [recordError, setRecordError] = useState("");
@@ -581,9 +587,9 @@ export function CompanySettlementPage() {
     variables.authScope === currentSessionScope() &&
     variables.storeId === scopeRef.current.storeId &&
     variables.scopeId === scopeRef.current.id;
-  const enabled = selected?.company_settlement_enabled === true;
+  const enabled = selected?.company_settlement_enabled === true && selected.is_active !== false;
   const companyManagementOpen = companyManagementStoreId === selected?.id;
-  const currentMonth = selected ? monthInTimezone(selected.timezone) : "";
+  const currentMonth = localMonth;
   const workspace = useQuery({
     queryKey: ["settlements", authScope, selected?.id],
     queryFn: () => {
@@ -653,7 +659,13 @@ export function CompanySettlementPage() {
       setFailedAction(() => variables.retry);
     },
   });
+  const refreshReminders = (variables: { storeId: number; authScope: number }) => {
+    if (variables.authScope === currentSessionScope()) {
+      return queryClient.invalidateQueries({ queryKey: ["dashboard", variables.storeId, "reminders"] });
+    }
+  };
   const recordMutation = useMutation({
+    onSettled: (_data, _error, variables) => refreshReminders(variables),
     mutationFn: (variables: {
       storeId: number;
       month: string;
@@ -690,6 +702,7 @@ export function CompanySettlementPage() {
     },
   });
   const editRecordMutation = useMutation({
+    onSettled: (_data, _error, variables) => refreshReminders(variables),
     mutationFn: (variables: RecordEditVariables) => {
       assertSessionScope(variables.authScope);
       return api<SettlementRecord>(
@@ -738,6 +751,7 @@ export function CompanySettlementPage() {
     },
   });
   const deleteRecordMutation = useMutation({
+    onSettled: (_data, _error, variables) => refreshReminders(variables),
     mutationFn: (variables: RecordTarget) => {
       assertSessionScope(variables.authScope);
       return api<void>(`/settlements/${variables.storeId}/records/${variables.recordId}`, {
@@ -771,6 +785,7 @@ export function CompanySettlementPage() {
     },
   });
   const transitionRecordMutation = useMutation({
+    onSettled: (_data, _error, variables) => refreshReminders(variables),
     mutationFn: (variables: RecordTransition) => {
       assertSessionScope(variables.authScope);
       const config = recordTransitionConfig[variables.kind];
@@ -824,7 +839,7 @@ export function CompanySettlementPage() {
     setName("");
     setMessage("");
     setFailedAction(null);
-    setMonth(selected ? monthInTimezone(selected.timezone) : "");
+    setMonth(initialMonth);
     setCompanyId("");
     setAmount("");
     setRecordError("");
@@ -842,7 +857,7 @@ export function CompanySettlementPage() {
     editRecordMutation.reset();
     deleteRecordMutation.reset();
     transitionRecordMutation.reset();
-  }, [selected?.id]);
+  }, [selected?.id, initialMonth]);
 
   const openRecordEditor = (record: SettlementRecord) => {
     operationId.current += 1;
@@ -1025,7 +1040,7 @@ export function CompanySettlementPage() {
         <h1 id="settlement-title" className="text-2xl font-semibold">
           公司结算
         </h1>
-        <p role="alert">当前门店未启用公司结算。</p>
+        <p role="alert">{selected.is_active === false ? "该门店已归档，仅可查看历史数据和经营分析。" : "当前门店未启用公司结算。"}</p>
         <Link className="text-primary underline" to="/">
           返回首页
         </Link>

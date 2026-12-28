@@ -10,6 +10,7 @@ from sqlalchemy import (
     Integer,
     String,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -45,6 +46,9 @@ class SettlementRecord(Base):
     __tablename__ = "settlement_records"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    reminder_identity: Mapped[str] = mapped_column(
+        String(32), unique=True, server_default=text("(lower(hex(randomblob(16))))")
+    )
     store_id: Mapped[int] = mapped_column(ForeignKey("stores.id"))
     company_id: Mapped[int] = mapped_column(ForeignKey("settlement_companies.id"))
     company_name: Mapped[str] = mapped_column(String(120))

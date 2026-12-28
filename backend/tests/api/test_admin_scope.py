@@ -188,9 +188,6 @@ async def test_business_exports_configuration_logs_and_archived_scope_are_isolat
         f"/api/settlements/{hidden_id}",
         f"/api/admin/stores/{hidden_id}/income-config",
         f"/api/admin/income-categories?store_id={hidden_id}",
-        f"/api/agent/{hidden_id}/conversation",
-        f"/api/agent/{hidden_id}/memories",
-        f"/api/agent/{hidden_id}/memory-jobs",
     ):
         response = await client.get(path)
         assert response.status_code == 404, (path, response.text)
@@ -393,4 +390,3 @@ async def test_transfer_and_member_edit_preserve_other_administrators_scope(
         shared_id
     ]
     assert (await client.get("/api/admin/stores")).status_code == 403
-    assert (await client.get(f"/api/agent/{shared_id}/conversation")).status_code == 403

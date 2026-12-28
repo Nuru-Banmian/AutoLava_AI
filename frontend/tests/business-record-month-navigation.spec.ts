@@ -25,7 +25,12 @@ async function wheelToControl(page: Page, control: Locator) {
     let previousY: number | undefined;
     let stableReadings = 0;
     await expect.poll(async () => {
-      const y = (await control.boundingBox())!.y;
+      const y = (await control.boundingBox())?.y;
+      if (y === undefined) {
+        previousY = undefined;
+        stableReadings = 0;
+        return 0;
+      }
       stableReadings = y === previousY ? stableReadings + 1 : 0;
       previousY = y;
       return stableReadings;
@@ -50,9 +55,8 @@ test("320px: calendar cells use distinct light blue bands and expose exact amoun
     income_summary: { daily_ledger_revenue: 999900000, confirmed_settlement_income: 0, total_income: 999900000, includes_settlement_income: false }, classified_included_total: 0,
     daily: [{ date: "2026-06-02", revenue: 999900000, is_open: "营业" }, { date: "2026-06-03", revenue: 499950000, is_open: "营业" }, { date: "2026-06-04", revenue: 0, is_open: "营业" }], categories: [], excluded_categories: [], monthly: [], weather: [], weekday: [],
   }) }));
-  await page.goto("/database");
+  await page.goto("/analysis");
   await page.getByLabel("月份", { exact: true }).fill("2026-06");
-  await page.getByRole("button", { name: "经营分析", exact: true }).click();
   const date = page.getByRole("button", { name: "2026-06-02 营业 €999.900.000", exact: true });
   await wheelToControl(page, date);
   await expect(date).toHaveText("2€999.900.000营业");
@@ -94,9 +98,8 @@ test("390px: daily ledger curves keep gaps without redundant readers and open mi
     ledger_comparison: { current_revenue: 225, previous_revenue: 150, change_percent: 50, status: "comparable", short_previous_month: false },
     categories: [{ category_id: null, category_name: "公司结算", amount: 700 }], excluded_categories: [], monthly: [], weather: [], weekday: [],
   }) }));
-  await page.goto("/database");
+  await page.goto("/analysis");
   await page.getByLabel("月份", { exact: true }).fill("2026-06");
-  await page.getByRole("button", { name: "经营分析", exact: true }).click();
   await expect(page.getByText(/本期已记录/)).toHaveCount(0);
   await expect(page.getByText(/上期有效范围/)).toHaveCount(0);
   await expect(page.getByText("每日台账营业额较上期 +50.0%", { exact: true })).toBeVisible();
@@ -117,49 +120,33 @@ test("390px: daily ledger curves keep gaps without redundant readers and open mi
 });
 
 for (const width of [320, 390, 768, 1024, 1280]) {
-  test(`${width}px: switches between records and a complete analysis workspace without losing the historical page`, async ({ page }) => {
+  test(`${width}px: separate analysis and records routes preserve calendar selection`, async ({ page }) => {
     await page.clock.install({ time: new Date("2026-07-17T12:00:00Z") });
     await page.setViewportSize({ width, height: 844 });
     await mockEditableBusinessRecords(page);
     await page.goto("/database");
 
-    const recordsView = page.getByRole("button", { name: "记录", exact: true });
-    const analysisView = page.getByRole("button", { name: "经营分析", exact: true });
-    await expect(recordsView).toHaveAttribute("aria-pressed", "true");
-    await expect(analysisView).toHaveAttribute("aria-pressed", "false");
-    for (const entry of [recordsView, analysisView]) {
-      expect((await entry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(entry.locator("svg")).toBeVisible();
-    }
-    await expect(page.getByText("营业额趋势", { exact: true })).not.toBeVisible();
+    const views = page.getByRole("group", { name: "营业记录视图" });
     const filters = page.getByRole("region", { name: "记录筛选" });
     await filters.getByLabel("月份", { exact: true }).fill("2026-06");
-    await page.getByRole("navigation", { name: "记录分页" }).getByRole("button", { name: "下一页" }).click();
-    await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
-    const selectedEntry = recordEntry(page, width, "2026年6月15日 星期一，营业，€150");
-    await selectedEntry.click();
-    if (width < 1024) {
-      await page.getByRole("button", { name: "返回记录", exact: true }).click();
-      await expect(selectedEntry).toBeFocused();
-    }
-    await page.evaluate(() => window.scrollTo({ top: 60 }));
-    await analysisView.focus();
-    const recordScroll = await page.evaluate(() => window.scrollY);
-    if (width < 1024) expect(recordScroll).toBeGreaterThan(0);
-
-    await analysisView.press("Enter");
-    await expect(analysisView).toHaveAttribute("aria-pressed", "true");
-    await expect(recordsView).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByText("营业额趋势", { exact: true })).toBeVisible();
-    await expect(page.getByText("当前区间：2026-06-01 至 2026-06-30（按日）", { exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "记录分页" })).not.toBeVisible();
-    await page.screenshot({ path: `output/playwright/issue225-${width}-analysis.png`, animations: "disabled" });
-
-    await recordsView.click();
+    await page.getByRole("button", { name: "下一页" }).click();
+    await views.getByRole("button", { name: "经营分析" }).click();
+    await expect(page).toHaveURL(/analysis.*start=2026-06-01/);
+    await page.reload();
+    await views.getByRole("button", { name: "记录", exact: true }).click();
     await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
     await expect(filters.getByLabel("月份", { exact: true })).toHaveValue("2026-06");
+    await views.getByRole("button", { name: "经营分析" }).click();
+    await expect(page.getByText("当前区间：2026-06-01 至 2026-06-30（按日）", { exact: true })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "记录分页" })).toHaveCount(0);
+    await page.getByRole("button", { name: /^2026-06-15 / }).click();
+    await expect(page).toHaveURL(/\/database\?date=2026-06-15/);
+    if (width < 1024) await page.getByRole("button", { name: "返回记录" }).click();
+    await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
+    await expect(filters.getByLabel("月份", { exact: true })).toHaveValue("2026-06");
+    const selectedEntry = recordEntry(page, width, "2026年6月15日 星期一，营业，€150");
     await expect(selectedEntry).toHaveAttribute(width < 1024 ? "aria-pressed" : "aria-selected", "true");
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(recordScroll);
+    await expect(page.getByRole("link", { name: "返回经营分析" })).toBeVisible();
     await expect(page.getByText("营业额趋势", { exact: true })).not.toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     await page.screenshot({ path: `output/playwright/issue225-${width}-records.png`, animations: "disabled" });
@@ -199,10 +186,7 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
 
     await page.mouse.wheel(0, -2500);
-    const analysis = page.getByRole("button", { name: "经营分析", exact: true });
-    await expect(analysis).toBeInViewport({ ratio: 1 });
-    const analysisBox = (await analysis.boundingBox())!;
-    await page.mouse.click(analysisBox.x + analysisBox.width / 2, analysisBox.y + analysisBox.height / 2);
+    await page.goto("/analysis");
     await expect(page.getByRole("region", { name: "收入构成", exact: true })).toBeVisible();
     await page.mouse.move(width * 0.7, 500);
     await page.mouse.wheel(0, 2500);
@@ -272,12 +256,12 @@ async function mockBusinessRecords(page: Page, requests: {
   });
 }
 
-async function expectLatestSynchronizedRange(
+async function expectLatestRecordRange(
   requests: { records: RangeRequest[]; charts: RangeRequest[] },
   expected: RangeRequest,
 ) {
   await expect.poll(() => requests.records.at(-1)).toEqual(expected);
-  await expect.poll(() => requests.charts.at(-1)).toEqual(expected);
+  expect(requests.charts).toHaveLength(0);
 }
 
 function editableRecord(storeId: number, date: string, amount: number, status: RecordSnapshot["is_open"] = "营业"): RecordSnapshot {
@@ -434,23 +418,21 @@ for (const width of [390, 1280]) {
     await page.goto("/database");
     const currentDate = recordEntry(page, width, "2026年7月18日 星期六，未录入，—");
     await expect(currentDate).toBeVisible();
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
+    await page.goto("/analysis");
     await expect(page.getByText("加载经营分析…", { exact: true })).toBeVisible();
     release();
     await expect(page.getByText("经营分析加载失败", { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("region", { name: "星期经营表现", exact: true })).toHaveCount(0);
     await expect(page.getByRole("region", { name: "天气与营业额对比", exact: true })).toHaveCount(0);
     expect(attempts).toBeGreaterThan(1);
-    await page.getByRole("button", { name: "记录", exact: true }).click();
-    await expect(currentDate).toBeVisible();
-    await expect(page.getByText("加载记录失败，请重试。", { exact: true })).not.toBeVisible();
     const recordsReadCount = fixture.requests.records.length;
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
     allowSuccess = true;
     await page.getByRole("button", { name: "重试经营分析", exact: true }).click();
     await expect(page.getByText("营业额趋势", { exact: true })).toBeVisible();
     await expect(page.getByText("经营分析加载失败", { exact: true })).not.toBeVisible();
     expect(fixture.requests.records.length).toBe(recordsReadCount);
+    await page.goto("/database");
+    await expect(currentDate).toBeVisible();
     expect(fixture.contractErrors).toEqual([]);
   });
 }
@@ -486,10 +468,9 @@ for (const width of [390, 1280]) {
       }) });
       if (delayed) markJulyFinished();
     });
-    await page.goto("/database");
+    await page.goto("/analysis");
     const filters = page.getByRole("region", { name: "记录筛选" });
     await filters.getByLabel("月份", { exact: true }).fill("2026-06");
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
     const juneGroup = page.getByRole("listitem", { name: "中雨：€42，1 天经营日样本", exact: true });
     await expect(juneGroup).toBeVisible();
     await filters.getByLabel("月份", { exact: true }).fill("2026-07");
@@ -535,34 +516,37 @@ for (const width of [390, 1280]) {
       if (kind === "charts" ? allowCharts : allowRecords) return route.fallback();
       return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "controlled refresh outage" }) });
     });
-    await page.goto("/database");
+    await page.goto("/analysis");
     const filters = page.getByRole("region", { name: "记录筛选" });
     await filters.getByLabel("月份", { exact: true }).fill("2026-06");
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
     await expect(page.getByText("当前区间：2026-06-01 至 2026-06-30（按日）", { exact: true })).toBeVisible();
     await filters.getByLabel("月份", { exact: true }).fill("2026-07");
     await expect(page.getByText("当前区间：2026-07-01 至 2026-07-31（按日）", { exact: true })).toBeVisible();
     failJune = true;
     await filters.getByLabel("月份", { exact: true }).fill("2026-06");
     await expect(page.getByText("正在刷新经营分析…", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "记录", exact: true }).click();
-    await expect(page.getByText("正在刷新记录…", { exact: true })).toBeVisible();
-    await page.getByRole("navigation", { name: "记录分页" }).getByRole("button", { name: "下一页" }).click();
-    const saved = recordEntry(page, width, "2026年6月15日 星期一，营业，€150");
-    await expect(saved).toBeVisible();
     release();
-    await expect(page.getByText("刷新记录失败，当前显示上次取得的数据。", { exact: true })).toBeVisible({ timeout: 15_000 });
-    expect(attempts.records).toBeGreaterThan(1);
-    await expect(saved).toBeVisible();
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
     await expect(page.getByText("刷新经营分析失败，当前显示上次取得的数据。", { exact: true })).toBeVisible({ timeout: 15_000 });
     expect(attempts.charts).toBeGreaterThan(1);
     await expect(page.getByText("当前区间：2026-06-01 至 2026-06-30（按日）", { exact: true })).toBeVisible();
     allowCharts = true;
     await page.getByRole("button", { name: "重试经营分析", exact: true }).click();
     await expect(page.getByText("刷新经营分析失败，当前显示上次取得的数据。", { exact: true })).not.toBeVisible();
-    await page.getByRole("button", { name: "记录", exact: true }).click();
-    await expect(page.getByText("刷新记录失败，当前显示上次取得的数据。", { exact: true })).toBeVisible();
+    failJune = false;
+    await page.goto("/database");
+    await filters.getByLabel("月份", { exact: true }).fill("2026-06");
+    await expect(recordEntry(page, width, "2026年6月30日 星期二，未录入，—")).toBeVisible();
+    await filters.getByLabel("月份", { exact: true }).fill("2026-07");
+    await expect(recordEntry(page, width, "2026年7月18日 星期六，未录入，—")).toBeVisible();
+    failJune = true;
+    await filters.getByLabel("月份", { exact: true }).fill("2026-06");
+    await expect(page.getByText("正在刷新记录…", { exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "记录分页" }).getByRole("button", { name: "下一页" }).click();
+    const saved = recordEntry(page, width, "2026年6月15日 星期一，营业，€150");
+    await expect(saved).toBeVisible();
+    await expect(page.getByText("刷新记录失败，当前显示上次取得的数据。", { exact: true })).toBeVisible({ timeout: 15_000 });
+    expect(attempts.records).toBeGreaterThan(1);
+    await expect(saved).toBeVisible();
     if (width === 1280) await page.screenshot({ path: "output/playwright/issue225-1280-refresh-failure.png", animations: "disabled" });
     allowRecords = true;
     await page.getByRole("button", { name: "重试", exact: true }).click();
@@ -585,7 +569,9 @@ test("390px: a valid missing-date link opens its second page and invalid links n
   await detail.getByRole("button", { name: "返回记录", exact: true }).click();
   await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
   await expect(recordEntry(page, 390, "2026年7月3日 星期五，未录入，—")).toBeFocused();
-  for (const date of ["2026-07-19", "2026-06-14", "2026-07-32", "not-a-date"]) {
+  await page.goto("/database?date=2026-06-14");
+  await expect(page.getByRole("region", { name: "2026-06-14 营业记录详情" })).toBeVisible();
+  for (const date of ["2026-07-19", "2026-06-31", "2026-07-32", "not-a-date"]) {
     await page.goto(`/database?date=${date}`);
     await expect(page.getByRole("navigation", { name: "记录分页" })).toBeVisible();
     await expect(page.getByRole("region", { name: /营业记录详情$/ })).toHaveCount(0);
@@ -606,15 +592,13 @@ for (const width of [1024, 1280]) {
     await expect(detailHeading).toBeVisible();
     await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
 
-    const analysis = page.getByRole("button", { name: "经营分析", exact: true });
-    await analysis.click();
-    await expect(analysis).toHaveAttribute("aria-pressed", "true");
+    await page.goto("/analysis");
     await expect(page.getByText("营业额趋势", { exact: true })).toBeVisible();
     await expect(recordsTable).not.toBeVisible();
     await expect(detailHeading).not.toBeVisible();
     await expect(pagination).not.toBeVisible();
 
-    await page.getByRole("button", { name: "记录", exact: true }).click();
+    await page.goBack();
     await expect(recordsTable).toBeVisible();
     await expect(detailHeading).toBeVisible();
     await expect(recordEntry(page, width, "2026年7月3日 星期五，未录入，—")).toHaveAttribute("aria-selected", "true");
@@ -720,7 +704,7 @@ for (const width of [390, 1280]) {
     if (width < 1024) await expect(page.getByRole("region", { name: "2026-07-17 营业记录详情" })).toBeVisible();
     await page.getByTestId(width < 768 ? "mobile-store-picker" : "desktop-store-picker").getByLabel("门店").selectOption("2");
     await expect(page.getByRole("region", { name: /营业记录详情$/ })).toHaveCount(0);
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
+    await page.goto("/analysis");
     await expect(page.getByText("加载经营分析…", { exact: true })).toBeVisible();
     await page.getByRole("region", { name: "记录筛选" }).getByLabel("月份", { exact: true }).fill("2026-06");
     await expect(page.getByText("当前区间：2026-06-01 至 2026-06-30（按日）", { exact: true })).toBeVisible();
@@ -733,7 +717,8 @@ for (const width of [390, 1280]) {
     await expect(page.getByText("€111.000", { exact: true })).not.toBeVisible();
     await expect(page.getByText("€917", { exact: true })).not.toBeVisible();
     await expect(page.getByRole("region", { name: "记录筛选" }).getByLabel("月份", { exact: true })).toHaveValue("2026-06");
-    await page.getByRole("button", { name: "记录", exact: true }).click();
+    await page.goto("/database");
+    await page.getByLabel("月份", { exact: true }).fill("2026-06");
     await expect(recordEntry(page, width, "2026年6月30日 星期二，未录入，—")).toBeVisible();
   });
 }
@@ -776,8 +761,10 @@ for (const width of [320, 390, 768, 1024, 1280]) {
       await page.mouse.move(width / 2, 400);
       await page.mouse.wheel(0, -2500);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
-      await page.mouse.wheel(0, 180);
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(180);
+      const distance = await page.evaluate(() => Math.min(180, document.documentElement.scrollHeight - innerHeight));
+      expect(distance).toBeGreaterThan(0);
+      await page.mouse.wheel(0, distance);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(distance);
       await expect(original).toBeInViewport({ ratio: 1 });
       originalListScroll = await page.evaluate(() => window.scrollY);
       const originalBox = (await original.boundingBox())!;
@@ -864,20 +851,20 @@ test("navigates, directly selects, and crosses years without entering a future m
   const month = filters.getByLabel("月份", { exact: true });
   await expect(month).toHaveValue("2026-07");
   await expect(filters.getByRole("button", { name: "后一月" })).toBeDisabled();
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2026-07-01", end: "2026-07-31" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2026-07-01", end: "2026-07-31" });
 
   const previous = filters.getByRole("button", { name: "前一月" });
   await previous.focus();
   await expect(previous).toBeFocused();
   await previous.press("Enter");
   await expect(month).toHaveValue("2026-06");
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2026-06-01", end: "2026-06-30" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2026-06-01", end: "2026-06-30" });
 
   await month.fill("2026-01");
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2026-01-01", end: "2026-01-31" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2026-01-01", end: "2026-01-31" });
   await previous.click();
   await expect(month).toHaveValue("2025-12");
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2025-12-01", end: "2025-12-31" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2025-12-01", end: "2025-12-31" });
 
   const requestCount = requests.records.length;
   await month.fill("2026-08");
@@ -893,12 +880,12 @@ test("recomputes the current month from the newly selected store timezone", asyn
 
   const filters = page.getByRole("region", { name: "记录筛选" });
   await expect(filters.getByLabel("月份", { exact: true })).toHaveValue("2026-08");
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2026-08-01", end: "2026-08-31" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2026-08-01", end: "2026-08-31" });
 
   await page.getByTestId("desktop-store-picker").getByLabel("门店").selectOption("2");
   await expect(filters.getByLabel("月份", { exact: true })).toHaveValue("2026-07");
   await expect(filters.getByRole("button", { name: "后一月" })).toBeDisabled();
-  await expectLatestSynchronizedRange(requests, { storeId: 2, start: "2026-07-01", end: "2026-07-31" });
+  await expectLatestRecordRange(requests, { storeId: 2, start: "2026-07-01", end: "2026-07-31" });
 });
 
 test("uses one row of custom date fields and blocks reversed or future queries at 320px", async ({ page }) => {
@@ -920,17 +907,17 @@ test("uses one row of custom date fields and blocks reversed or future queries a
   expect(endBounds.x).toBeGreaterThan(startBounds.x);
   await start.fill("2026-05-01");
   await end.fill("2026-06-30");
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2026-05-01", end: "2026-06-30" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2026-05-01", end: "2026-06-30" });
 
   await end.fill("2026-07-18");
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2026-05-01", end: "2026-07-18" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2026-05-01", end: "2026-07-18" });
 
   const reversedCount = requests.records.length;
   await start.fill("2026-08-01");
   await expect(filters.getByRole("alert")).toContainText("未来日期不可选择");
   await expect.poll(() => requests.records.length).toBe(reversedCount);
   await start.fill("2026-07-01");
-  await expectLatestSynchronizedRange(requests, { storeId: 1, start: "2026-07-01", end: "2026-07-18" });
+  await expectLatestRecordRange(requests, { storeId: 1, start: "2026-07-01", end: "2026-07-18" });
   const validCount = requests.records.length;
   await end.fill("2026-06-30");
   await expect(filters.getByRole("alert")).toContainText("结束日期不能早于开始日期");

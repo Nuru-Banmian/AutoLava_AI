@@ -108,12 +108,12 @@ def test_legacy_snapshot_initializes_once_and_demo_is_incremental(tmp_path):
                 .astimezone(ZoneInfo("Europe/Rome"))
             )
             assert local.hour == 18
-        db.execute("UPDATE stores SET description='Experience edit' WHERE id=?", (store_id,))
+        db.execute("UPDATE stores SET address='Experience edit' WHERE id=?", (store_id,))
     repeated = command(env | {"AUTOLAVA_DEMO_PASSWORD": "x"}, "-m", "app.scripts.initialize_demo")
     assert "Password:" not in repeated
     with sqlite3.connect(path) as db:
         assert (
-            db.execute("SELECT description FROM stores WHERE id=?", (store_id,)).fetchone()[0]
+            db.execute("SELECT address FROM stores WHERE id=?", (store_id,)).fetchone()[0]
             == "Experience edit"
         )
         assert db.execute("SELECT COUNT(*) FROM stores").fetchone()[0] == 2

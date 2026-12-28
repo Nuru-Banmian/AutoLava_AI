@@ -1,31 +1,34 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { eachDayOfInterval, format, parseISO } from "date-fns";
-import { ChartNoAxesCombined, List } from "lucide-react";
+import { eachDayOfInterval, format, isMatch, parseISO } from "date-fns";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { friendlyApiError } from "@/api/client";
 import type { RecordSnapshot } from "@/api/types";
 import { useAuth } from "@/auth/AuthProvider";
-import { BusinessAnalysisCard } from "@/components/BusinessAnalysisCard";
 import { DeleteRecordDialog } from "@/components/DeleteRecordDialog";
 import { MobileRecordList } from "@/components/MobileRecordList";
 import { RecordDetailPanel, type RecordDetail } from "@/components/RecordDetailPanel";
 import { RecordFilters } from "@/components/RecordFilters";
 import { RecordPagination } from "@/components/RecordPagination";
+import { RecordViewSwitch } from "@/components/RecordViewSwitch";
 import { RecordTable, type RecordTableRow } from "@/components/RecordTable";
-import { Button } from "@/components/ui/button";
 import type { DateRange, RecordRangeMode } from "@/lib/business-record-ranges";
 import { monthRange } from "@/lib/business-record-ranges";
 import { downloadBusinessRecords } from "@/lib/business-record-export";
 import { databaseKey, loadBusinessRecords, storeLocalToday } from "@/lib/user-api";
 import { useStore } from "@/stores/StoreProvider";
-import { restoredBusinessRecordsState, type BusinessRecordsViewState } from "@/navigation/business-records-return";
+import { analysisParams, restoredBusinessRecordsState, type BusinessRecordsViewState } from "@/navigation/business-records-return";
 
 const PAGE_SIZE = 15 as const;
 const FETCH_SIZE = 200 as const;
 
 export function BusinessRecordsPage() {
+  const { selected } = useStore();
+  return selected ? <Records /> : <section><h1 className="text-2xl font-semibold">营业记录</h1><p role="status">请先选择门店。</p></section>;
+}
+
+function Records() {
   const { selected } = useStore();
   const { user } = useAuth();
   const location = useLocation();
@@ -38,11 +41,14 @@ export function BusinessRecordsPage() {
     location.state
     && typeof location.state === "object"
     && "restoreBusinessRecords" in location.state
+    && !location.state.keepRecordView
   );
+  const linkedDate = new URLSearchParams(location.search).get("date");
+  const initialMonth = linkedDate && isMatch(linkedDate, "yyyy-MM-dd") && linkedDate <= today
+    ? linkedDate.slice(0, 7) : today.slice(0, 7);
   const [recordMode, setRecordMode] = useState<RecordRangeMode>(restored?.recordMode ?? "month");
-  const [range, setRange] = useState<DateRange>(() => restored?.range ?? monthRange(today.slice(0, 7)));
+  const [range, setRange] = useState<DateRange>(() => restored?.range ?? monthRange(initialMonth));
   const [page, setPage] = useState(restored?.page ?? 1);
-  const [view, setView] = useState<"records" | "analysis">("records");
   const [selectedDate, setSelectedDate] = useState<string | null>(restored?.selectedDate ?? null);
   const [mobileRecord, setMobileRecord] = useState<RecordDetail | null>(null);
   const [returnDeleteFocusTo, setReturnDeleteFocusTo] = useState<HTMLButtonElement | null>(null);
@@ -57,10 +63,8 @@ export function BusinessRecordsPage() {
   const listContainer = useRef<HTMLDivElement>(null);
   const detailContainer = useRef<HTMLDivElement>(null);
   const listPosition = useRef({ scrollY: restored?.scrollY ?? 0, scrollTop: 0 });
-  const viewPositions = useRef({ records: restored?.scrollY ?? 0, analysis: 0 });
   const openedFromList = useRef(false);
   const focusAfterReturn = useRef<string | null>(null);
-  const linkedDate = new URLSearchParams(location.search).get("date");
   const currentWorkspace = useRef({ storeId: selected?.id, range, selectedDate });
   currentWorkspace.current = { storeId: selected?.id, range, selectedDate };
 
@@ -186,7 +190,6 @@ export function BusinessRecordsPage() {
     const index = tableRows.findIndex((row) => row.date === requestedDate);
     if (index < 0) return;
     pendingMobileRestoreDate.current = null;
-    if (mobileRecord?.date !== requestedDate) setView("records");
     setPage(Math.floor(index / PAGE_SIZE) + 1);
     setSelectedDate(requestedDate);
     setMobileRecord(tableRows[index]);
@@ -217,12 +220,6 @@ export function BusinessRecordsPage() {
     });
     return () => cancelAnimationFrame(frame);
   }, [deleteFocusDate, records.data, records.isFetching, recordStateReady]);
-  useEffect(() => {
-    if (restored && !scrollRestored.current) return;
-    if (mobileRecord && !window.matchMedia?.("(min-width: 1024px)").matches) return;
-    const frame = requestAnimationFrame(() => window.scrollTo({ top: viewPositions.current[view] }));
-    return () => cancelAnimationFrame(frame);
-  }, [view]);
   const exportMutation = useMutation({
     mutationFn: ({ storeId, requestedRange }: {
       storeId: number;
@@ -259,30 +256,17 @@ export function BusinessRecordsPage() {
     openedFromList.current = true;
     navigate({ pathname: location.pathname, search: `?date=${nextRecord.date}` });
   };
-  const openCalendarDate = (date: string) => {
-    viewPositions.current.analysis = window.scrollY;
-    listPosition.current = { scrollY: viewPositions.current.records, scrollTop: listContainer.current?.scrollTop ?? 0 };
-    const index = tableRows.findIndex((row) => row.date === date);
-    if (index >= 0) setPage(Math.floor(index / PAGE_SIZE) + 1);
-    setSelectedDate(date);
-    setView("records");
-    openedFromList.current = true;
-    navigate({ pathname: location.pathname, search: `?date=${date}` });
-  };
   const returnToRecords = () => {
     if (openedFromList.current) {
       openedFromList.current = false;
       navigate(-1);
     } else navigate(location.pathname, { replace: true });
   };
-  const switchView = (nextView: "records" | "analysis") => {
-    viewPositions.current[view] = window.scrollY;
-    setView(nextView);
-  };
-  const editRecord = (targetDate: string) => {
+  const viewState = (): BusinessRecordsViewState => {
     const editingMobileDetail = mobileRecord && !window.matchMedia?.("(min-width: 1024px)").matches;
-    const returnToBusinessRecords: BusinessRecordsViewState = {
+    return {
       storeId: selected!.id,
+      analysisSearch: restored?.storeId === selected!.id ? restored.analysisSearch : undefined,
       recordMode,
       range,
       page,
@@ -290,7 +274,19 @@ export function BusinessRecordsPage() {
       mobileRecordDate: mobileRecord?.date ?? null,
       scrollY: editingMobileDetail ? listPosition.current.scrollY : window.scrollY,
     };
-    navigate(`/ledger?date=${targetDate}`, { state: { returnToBusinessRecords } });
+  };
+  const editRecord = (targetDate: string) => {
+    navigate(`/ledger?date=${targetDate}`, { state: { returnToBusinessRecords: viewState() } });
+  };
+  const openAnalysis = async () => {
+    const snapshot = viewState();
+    // Keep the original list entry intact for browser Back, even after reloading analysis.
+    await navigate(location.pathname + location.search, {
+      replace: true, state: { restoreBusinessRecords: snapshot, keepRecordView: true },
+    });
+    await navigate("/analysis?" + analysisParams(snapshot.storeId, recordMode, range), {
+      state: { fromRecords: snapshot.storeId },
+    });
   };
 
   if (!selected) {
@@ -299,12 +295,14 @@ export function BusinessRecordsPage() {
 
   return (
     <section className="grid w-full min-w-0 content-start gap-2">
-      <header><h1 className="text-2xl font-semibold">营业记录</h1></header>
-      <div className={mobileRecord && view === "records" ? "hidden gap-2 lg:grid" : "grid gap-2"}>
-        <div role="group" aria-label="营业记录视图" className="grid w-full max-w-md grid-cols-2 gap-1 rounded-xl border border-border bg-white p-1">
-          <Button type="button" className="h-11 gap-2" variant={view === "records" ? "default" : "outline"} aria-pressed={view === "records"} onClick={() => switchView("records")}><List aria-hidden="true" className="size-4" />记录</Button>
-          <Button type="button" className="h-11 gap-2" variant={view === "analysis" ? "default" : "outline"} aria-pressed={view === "analysis"} onClick={() => switchView("analysis")}><ChartNoAxesCombined aria-hidden="true" className="size-4" />经营分析</Button>
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-semibold">营业记录</h1>
+        {restored?.storeId === selected.id && restored.analysisSearch && (
+          <Link className="text-sm text-primary" to={{ pathname: "/analysis", search: restored.analysisSearch }}>返回经营分析</Link>
+        )}
+      </header>
+      <div className={mobileRecord ? "hidden gap-2 lg:grid" : "grid gap-2"}>
+        <RecordViewSwitch analysis={false} onSwitch={openAnalysis} />
         <RecordFilters
           mode={recordMode}
           range={range}
@@ -318,21 +316,21 @@ export function BusinessRecordsPage() {
           })}
         />
       </div>
-      <div hidden={view !== "records" || !(records.isError || !hasWindowData || records.isFetching)} className="grid gap-2">
-        {view === "records" && records.isError && (
+      <div hidden={!(records.isError || !hasWindowData || records.isFetching)} className="grid gap-2">
+        {records.isError && (
           <div role="alert" className="grid gap-2 rounded-md border border-destructive p-4">
             <p>{hasWindowData ? "刷新记录失败，当前显示上次取得的数据。" : "加载记录失败，请重试。"}</p>
             <button type="button" onClick={() => void records.refetch()} className="w-fit rounded-md border border-border px-3 py-2">重试</button>
           </div>
         )}
-        {view === "records" && !hasWindowData && !records.isError && (
+        {!hasWindowData && !records.isError && (
           <div role="status" className="animate-pulse rounded-md bg-muted p-4">正在加载记录…</div>
         )}
-        {view === "records" && hasWindowData && records.isFetching && !records.isError && (
+        {hasWindowData && records.isFetching && !records.isError && (
           <div role="status" className="rounded-md border border-border p-3">正在刷新记录…</div>
         )}
       </div>
-      <div hidden={view !== "records"} className={mobileRecord ? "hidden lg:block" : ""}>
+      <div className={mobileRecord ? "hidden lg:block" : ""}>
       <div className="grid gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div ref={listContainer} className={mobileRecord ? "hidden min-w-0 overflow-x-hidden lg:flex lg:min-h-0 lg:flex-col" : "min-w-0 overflow-x-hidden lg:flex lg:min-h-0 lg:flex-col"}>
           {hasWindowData && <div className="hidden lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:block">
@@ -397,10 +395,7 @@ export function BusinessRecordsPage() {
         </aside>
       </div>
       </div>
-      <div hidden={view !== "analysis"} className="min-w-0">
-        {recordStateReady && <BusinessAnalysisCard key={selected.id} storeId={selected.id} range={range} today={today} onSelectDate={openCalendarDate} visible={view === "analysis"} />}
-      </div>
-      {view === "records" && hasWindowData && mobileRecord && (mobileRecord.id === null || mobileRecord.store_id === selected.id) && (
+      {hasWindowData && mobileRecord && (mobileRecord.id === null || mobileRecord.store_id === selected.id) && (
         <div ref={detailContainer} role="region" aria-label={`${mobileRecord.date} 营业记录详情`} className="lg:hidden">
         <RecordDetailPanel
           mobile

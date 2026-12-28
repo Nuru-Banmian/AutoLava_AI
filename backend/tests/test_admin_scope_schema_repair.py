@@ -92,9 +92,14 @@ async def test_upgrade_repairs_early_0028_without_resetting_permissions(tmp_path
             "SELECT name FROM sqlite_master WHERE type='table' AND name != 'alembic_version'"
         ).fetchall():
             columns = [r[1] for r in db.execute(f'PRAGMA table_info("{table}")')]
+            if table.startswith(("agent_", "retired_agent_")):
+                continue
+            if table == "stores":
+                columns = [c for c in columns if c not in ("description", "description_revision")]
+            fields = ",".join(f'"{c}"' for c in columns)
             original[table] = (
                 columns,
-                db.execute(f'SELECT * FROM "{table}" ORDER BY rowid').fetchall(),
+                db.execute(f'SELECT {fields} FROM "{table}" ORDER BY rowid').fetchall(),
             )
     upgrade("head")
     upgrade("head")
@@ -102,7 +107,7 @@ async def test_upgrade_repairs_early_0028_without_resetting_permissions(tmp_path
         assert db.execute("SELECT creator_id FROM users WHERE id=30").fetchone() == (
             20 if early_0028 else 10,
         )
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("0032",)
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == ("0034_remove_chat",)
         assert db.execute("SELECT creator_id FROM users WHERE id IN (10,20)").fetchall() == [
             (None,),
             (None,),

@@ -8,7 +8,7 @@ async function login(page: Page, username = process.env.AUTOLAVA_LIVE_USERNAME!,
   await page.getByLabel("用户名").fill(username);
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "首页", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "记账工作台", exact: true })).toBeVisible();
 }
 
 for (const width of [390, 1280]) {
@@ -37,12 +37,12 @@ for (const width of [390, 1280]) {
     failRecords = false;
     await page.getByRole("button", { name: "重试", exact: true }).click();
     const month = page.getByRole("region", { name: "记录筛选" }).getByLabel("月份", { exact: true });
+    await page.goto("/analysis");
     await month.fill("2026-07");
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
     const income = page.getByRole("region", { name: "收入构成", exact: true });
     await expect(income.locator("footer")).toContainText("€999.900.545");
     await month.fill("2026-06");
-    await expect(income).toContainText("暂无收入构成");
+    await expect(income).toContainText("暂无已统计收入构成，合计未知");
     failCharts = true;
     await month.fill("2026-07");
     await expect(page.getByText("刷新经营分析失败，当前显示上次取得的数据。", { exact: true })).toBeVisible({ timeout: 20000 });
@@ -93,9 +93,13 @@ test("real draft guards, export, administrator draft and backup permissions", as
   const backupDownload = page.waitForEvent("download");
   await backup.getByRole("button", { name: "确认并下载", exact: true }).click();
   expect((await backupDownload).suggestedFilename()).toMatch(/\.sqlite3$/);
+  const owner = await (await page.request.get("/api/auth/me")).json();
   for (const role of ["user", "admin"]) {
     const username = `t6-${role}`, password = "SyntheticPass1";
-    const created = await page.request.post("/api/admin/users", { data: { username, password, role, store_ids: [manifest.scopes[0].store_id] } });
+    const created = await page.request.post("/api/admin/users", { data: {
+      username, password, role, store_ids: [manifest.scopes[0].store_id],
+      ...(role === "user" ? { manager_id: owner.id } : {}),
+    } });
     expect(created.status()).toBe(201);
     const context = await browser.newContext({ baseURL });
     try {

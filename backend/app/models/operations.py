@@ -9,6 +9,17 @@ LEGACY_TIMESTAMP_CONTRACT = "legacy_unknown"
 UTC_TIMESTAMP_CONTRACT = "utc_v1"
 
 
+class IgnoredReminder(Base):
+    __tablename__ = "ignored_reminders"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    store_id: Mapped[int] = mapped_column(ForeignKey("stores.id", ondelete="CASCADE"), primary_key=True)
+    item_key: Mapped[str] = mapped_column(String(48), primary_key=True)
+    # Keep old keys from being applied to a new invoice when SQLite reuses a rowid.
+    settlement_id: Mapped[int | None] = mapped_column(
+        ForeignKey("settlement_records.id", ondelete="CASCADE"), index=True
+    )
+
+
 class DailyBriefing(Base):
     __tablename__ = "daily_briefings"
     id: Mapped[int] = mapped_column(primary_key=True)

@@ -535,12 +535,13 @@ for (const viewport of [
 
     await expect(page.getByText("第 1 / 2 页")).toBeVisible();
     await expect(recordRows(page, mobile).first()).toContainText(mobile ? "6月30日" : "2026年6月30日");
+    await page.goto("/analysis");
+    await page.getByLabel("月份", { exact: true }).fill("2026-06");
     await expect.poll(() => requests.chartRequests.at(-1)?.searchParams.get("start")).toBe("2026-06-01");
     await expect.poll(() => requests.chartRequests.at(-1)?.searchParams.get("end")).toBe("2026-06-30");
     await expect.poll(() => requests.chartRequests.at(-1)?.searchParams.get("bucket")).toBe("day");
     await expect.poll(() => requests.databaseRequests.at(-1)?.searchParams.get("start")).toBe("2026-06-01");
 
-    await page.getByRole("button", { name: "经营分析", exact: true }).click();
 
     const included = page.getByRole("region", { name: "收入分类" });
     const excluded = page.getByRole("region", { name: "其他数据" });
@@ -627,7 +628,7 @@ test("desktop: multi-date ledger snapshots, markers, dirty guards, and permanent
   await page.keyboard.press("Enter");
   await expect.poll(() => flow.ledgerDeletes).toContain("2026-07-15");
   await expect(page.getByRole("table").locator("tbody tr").filter({ hasText: "2026年7月15日" })).toContainText("未录入");
-  await expect.poll(() => flow.chartRequests.length).toBeGreaterThan(chartRequestsBeforeDelete);
+  expect(flow.chartRequests.length).toBe(chartRequestsBeforeDelete);
   await expect(page.getByRole("heading", { name: "2026年7月15日 星期三" })).toBeVisible();
   await expect(page.getByRole("region", { name: "营业摘要" })).toContainText("—");
 
