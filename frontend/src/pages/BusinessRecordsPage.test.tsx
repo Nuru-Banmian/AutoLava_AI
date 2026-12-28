@@ -147,7 +147,7 @@ describe("BusinessRecordsPage", () => {
     fireEvent.click(within(detail).getByRole("button", { name: "返回记录" }));
     await screen.findByText("第 2 / 2 页");
     await waitFor(() => expect(screen.getByRole("button", { name: "2026年7月1日 星期三，未录入，—" })).toHaveFocus());
-    expect(screen.queryByRole("group", { name: "营业记录视图" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "经营分析" })).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(screen.getByRole("link", { name: "返回经营分析" }));
     expect(await screen.findByRole("region", { name: "营业日历" })).toBeInTheDocument();
   });
@@ -538,7 +538,7 @@ describe("BusinessRecordsPage", () => {
     expect(screen.queryByRole("button", { name: "重试经营分析" })).not.toBeInTheDocument();
   });
 
-  it("offers backfill without an analysis tab for an empty record range", async () => {
+  it("offers backfill and analysis for an empty record range", async () => {
     server.use(
       http.get("/api/database/1/records", () => HttpResponse.json(databaseResponse([]))),
       http.get("/api/charts/1", () => HttpResponse.json(chartsPayload)),
@@ -548,7 +548,7 @@ describe("BusinessRecordsPage", () => {
     await waitFor(() => expect(screen.getAllByText("暂无可查看记录")).toHaveLength(2));
     expect(screen.getAllByRole("link", { name: "补记记录" })).toHaveLength(2);
     expect(screen.getAllByRole("link", { name: "补记记录" })[0]).toHaveAttribute("href", "/ledger?date=2026-07-17");
-    expect(screen.queryByRole("button", { name: "经营分析" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "经营分析" })).toBeVisible();
     fireEvent.click(screen.getAllByRole("link", { name: "补记记录" })[0]);
     expect(screen.getByLabelText("路由状态")).toHaveTextContent("/ledger?date=2026-07-17");
     expect(screen.getByLabelText("路由状态")).toHaveTextContent('"returnToBusinessRecords"');

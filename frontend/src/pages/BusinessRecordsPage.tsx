@@ -11,18 +11,24 @@ import { MobileRecordList } from "@/components/MobileRecordList";
 import { RecordDetailPanel, type RecordDetail } from "@/components/RecordDetailPanel";
 import { RecordFilters } from "@/components/RecordFilters";
 import { RecordPagination } from "@/components/RecordPagination";
+import { RecordViewSwitch } from "@/components/RecordViewSwitch";
 import { RecordTable, type RecordTableRow } from "@/components/RecordTable";
 import type { DateRange, RecordRangeMode } from "@/lib/business-record-ranges";
 import { monthRange } from "@/lib/business-record-ranges";
 import { downloadBusinessRecords } from "@/lib/business-record-export";
 import { databaseKey, loadBusinessRecords, storeLocalToday } from "@/lib/user-api";
 import { useStore } from "@/stores/StoreProvider";
-import { restoredBusinessRecordsState, type BusinessRecordsViewState } from "@/navigation/business-records-return";
+import { analysisParams, restoredBusinessRecordsState, type BusinessRecordsViewState } from "@/navigation/business-records-return";
 
 const PAGE_SIZE = 15 as const;
 const FETCH_SIZE = 200 as const;
 
 export function BusinessRecordsPage() {
+  const { selected } = useStore();
+  return selected ? <Records /> : <section><h1 className="text-2xl font-semibold">营业记录</h1><p role="status">请先选择门店。</p></section>;
+}
+
+function Records() {
   const { selected } = useStore();
   const { user } = useAuth();
   const location = useLocation();
@@ -35,6 +41,7 @@ export function BusinessRecordsPage() {
     location.state
     && typeof location.state === "object"
     && "restoreBusinessRecords" in location.state
+    && !location.state.keepRecordView
   );
   const linkedDate = new URLSearchParams(location.search).get("date");
   const initialMonth = linkedDate && isMatch(linkedDate, "yyyy-MM-dd") && linkedDate <= today
@@ -255,9 +262,9 @@ export function BusinessRecordsPage() {
       navigate(-1);
     } else navigate(location.pathname, { replace: true });
   };
-  const editRecord = (targetDate: string) => {
+  const viewState = (): BusinessRecordsViewState => {
     const editingMobileDetail = mobileRecord && !window.matchMedia?.("(min-width: 1024px)").matches;
-    const returnToBusinessRecords: BusinessRecordsViewState = {
+    return {
       storeId: selected!.id,
       analysisSearch: restored?.storeId === selected!.id ? restored.analysisSearch : undefined,
       recordMode,
@@ -267,7 +274,19 @@ export function BusinessRecordsPage() {
       mobileRecordDate: mobileRecord?.date ?? null,
       scrollY: editingMobileDetail ? listPosition.current.scrollY : window.scrollY,
     };
-    navigate(`/ledger?date=${targetDate}`, { state: { returnToBusinessRecords } });
+  };
+  const editRecord = (targetDate: string) => {
+    navigate(`/ledger?date=${targetDate}`, { state: { returnToBusinessRecords: viewState() } });
+  };
+  const openAnalysis = async () => {
+    const snapshot = viewState();
+    // Keep the original list entry intact for browser Back, even after reloading analysis.
+    await navigate(location.pathname + location.search, {
+      replace: true, state: { restoreBusinessRecords: snapshot, keepRecordView: true },
+    });
+    await navigate("/analysis?" + analysisParams(snapshot.storeId, recordMode, range), {
+      state: { fromRecords: snapshot.storeId },
+    });
   };
 
   if (!selected) {
@@ -283,6 +302,7 @@ export function BusinessRecordsPage() {
         )}
       </header>
       <div className={mobileRecord ? "hidden gap-2 lg:grid" : "grid gap-2"}>
+        <RecordViewSwitch analysis={false} onSwitch={openAnalysis} />
         <RecordFilters
           mode={recordMode}
           range={range}

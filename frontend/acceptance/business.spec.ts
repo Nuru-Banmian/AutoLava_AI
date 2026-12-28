@@ -77,7 +77,7 @@ test("两端工作台逐条忽略、恢复与分析日历往返", async ({ page,
   await page.getByLabel("月份", { exact: true }).fill(day.slice(0, 7));
   await page.getByRole("button", { name: day + " 未统计 —", exact: true }).click();
   await expect(page.getByRole("heading", { name: "营业记录", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "经营分析" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "返回经营分析" })).toBeVisible();
   await page.getByRole("link", { name: "返回经营分析" }).click();
   await expect(page.getByLabel("月份", { exact: true })).toHaveValue(day.slice(0, 7));
   await expect(page.getByRole("region", { name: "营业日历" })).toBeVisible();

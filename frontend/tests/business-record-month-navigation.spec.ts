@@ -121,11 +121,17 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     await mockEditableBusinessRecords(page);
     await page.goto("/database");
 
-    await expect(page.getByRole("group", { name: "营业记录视图" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "经营分析" })).toHaveCount(0);
-    await page.goto("/analysis");
+    const views = page.getByRole("group", { name: "营业记录视图" });
     const filters = page.getByRole("region", { name: "记录筛选" });
     await filters.getByLabel("月份", { exact: true }).fill("2026-06");
+    await page.getByRole("button", { name: "下一页" }).click();
+    await views.getByRole("button", { name: "经营分析" }).click();
+    await expect(page).toHaveURL(/analysis.*start=2026-06-01/);
+    await page.reload();
+    await views.getByRole("button", { name: "记录", exact: true }).click();
+    await expect(page.getByText("第 2 / 2 页", { exact: true })).toBeVisible();
+    await expect(filters.getByLabel("月份", { exact: true })).toHaveValue("2026-06");
+    await views.getByRole("button", { name: "经营分析" }).click();
     await expect(page.getByText("当前区间：2026-06-01 至 2026-06-30（按日）", { exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "记录分页" })).toHaveCount(0);
     await page.getByRole("button", { name: /^2026-06-15 / }).click();

@@ -15,6 +15,10 @@ export interface LedgerLocationState {
   returnToBusinessRecords?: BusinessRecordsViewState;
 }
 
+export function analysisParams(storeId: number, mode: RecordRangeMode, range: DateRange) {
+  return new URLSearchParams({ store: String(storeId), mode, ...range });
+}
+
 export interface BusinessRecordsLocationState {
   restoreBusinessRecords?: BusinessRecordsViewState;
 }
