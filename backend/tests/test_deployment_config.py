@@ -192,65 +192,37 @@ def test_ci_runs_parallel_deterministic_lanes() -> None:
     ci_text = read(".github/workflows/ci.yml")
     workflow = yaml.safe_load(ci_text)
     jobs = workflow["jobs"]
-    lane_names = {
-        "api-contract",
-        "backend-quality",
-        "backend-core",
-        "frontend-unit-build",
-        "frontend-e2e",
-    }
+    lane_names = {"api-contract", "backend-acceptance", "browser-acceptance"}
     assert set(jobs) == lane_names | {"ci-gate"}
-    assert workflow["env"]["AUTOLAVA_DATABASE_PATH"] == "/tmp/autolava-ci.sqlite3"
+    assert workflow["env"]["AUTOLAVA_DATABASE_PATH"] == "/tmp/autolava-ci-migrations.sqlite3"
 
     def commands(job_name: str) -> list[str]:
         return [step["run"] for step in jobs[job_name]["steps"] if "run" in step]
 
-    for job_name in lane_names:
-        assert "services" not in jobs[job_name]
+    for name in lane_names:
+        assert "services" not in jobs[name]
+        assert "needs" not in jobs[name]
+        assert any("uv sync --locked" in command for command in commands(name))
 
-    quality_commands = commands("backend-quality")
-    core_commands = commands("backend-core")
-    unit_commands = commands("frontend-unit-build")
-    e2e_commands = commands("frontend-e2e")
-    contract_commands = commands("api-contract")
-    gate_commands = commands("ci-gate")
+    for name, expected in {
+        "api-contract": ("npm ci", "scripts.export_openapi --check", "generate:api-types",
+                         "git diff --exit-code"),
+        "backend-acceptance": ("uv sync --locked --extra dev", "alembic upgrade head",
+                               "ruff check . ../scripts/ci_gate.py", "pytest acceptance"),
+        "browser-acceptance": ("npm ci", "npm run build", "playwright install", "npm run test:acceptance"),
+    }.items():
+        for text in expected:
+            assert any(text in command for command in commands(name))
 
-    for backend_job in ("backend-quality", "backend-core"):
-        assert any("uv sync --locked --extra dev" in command for command in commands(backend_job))
-
-    assert any("alembic upgrade head" in command for command in quality_commands)
-    assert any("ruff check ." in command for command in quality_commands)
-    assert any("pytest" in command for command in core_commands)
-    assert any("-n 4" in command and "--cov=app" in command for command in core_commands)
-    assert any("coverage report --fail-under=85" in command for command in core_commands)
-    assert any("uv sync --locked" in command and "npm ci" in command for command in contract_commands)
-    assert any("export_openapi.py" in command and "generate:api-types" in command and "git diff --exit-code" in command for command in contract_commands)
-    assert all(any(contract in command for command in unit_commands) for contract in (
-        "npm ci",
-        "npm test",
-        "npm run build",
-    ))
-    assert all(any(contract in command for command in e2e_commands) for contract in (
-        "npm ci",
-        "npm run test:e2e",
-    ))
-    assert jobs["frontend-e2e"]["container"]["image"] == (
-        "mcr.microsoft.com/playwright:v1.61.1-noble"
-    )
-    e2e_setup_node = next(
-        step for step in jobs["frontend-e2e"]["steps"] if step.get("uses") == "actions/setup-node@v7"
-    )
-    assert e2e_setup_node["with"]["node-version"] == "22"
-    assert "playwright install" not in ci_text
+    for name in ("api-contract", "browser-acceptance"):
+        setup = next(s for s in jobs[name]["steps"] if s.get("uses") == "actions/setup-node@v7")
+        assert setup["with"]["node-version"] == "22"
 
     gate = jobs["ci-gate"]
     assert set(gate["needs"]) == lane_names
     assert gate["if"] == "${{ always() }}"
-    assert len(gate_commands) == 1
-    assert all(f'test "${name}" = success' in gate_commands[0] for name in (
-        "API_CONTRACT", "BACKEND_QUALITY", "BACKEND_CORE", "FRONTEND_UNIT_BUILD", "FRONTEND_E2E"
-    ))
-    assert all("uv sync" not in command for command in gate_commands)
+    assert commands("ci-gate") == ["python3 scripts/ci_gate.py"]
+    assert gate["steps"][-1]["env"]["CI_NEEDS"] == "${{ toJSON(needs) }}"
     assert (ROOT / "backend" / "uv.lock").is_file()
 
 

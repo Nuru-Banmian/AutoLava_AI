@@ -1,5 +1,7 @@
 """Trusted chart snapshots observed through authenticated chat, history and SSE."""
 import json
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import asyncio
 import pytest
 
@@ -54,23 +56,31 @@ async def test_consecutive_charts_use_new_results_and_preserve_first_snapshot(tm
 
 
 async def test_relative_month_chart_followup_requeries_correct_month_and_requires_chart(tmp_path):
-    august = query([{"id": "august", "domain": "daily_ledger",
-                     "range": {"start": "2026-08-01", "end": "2026-08-31"},
-                     "metrics": ["total_revenue"], "group_by": ["day"]}])
-    model = QueryModel([("store_data_catalog", {}), trend_query(), trend, "第一张图。",
-                        ("store_data_catalog", {}), august, "第二张图已生成。", trend, "八月新图已实际准备。"])
+    # The store in chat_app uses Rome time. Exercise a real relative follow-up
+    # without assuming that the test is always run in October 2026.
+    previous_end = datetime.now(ZoneInfo("Europe/Rome")).date().replace(day=1) - timedelta(days=1)
+    earlier_end = previous_end.replace(day=1) - timedelta(days=1)
+    previous = {"start": previous_end.replace(day=1).isoformat(), "end": previous_end.isoformat()}
+    earlier = {"start": earlier_end.replace(day=1).isoformat(), "end": earlier_end.isoformat()}
+
+    def month_query(period):
+        return query([{"id": "trend", "domain": "daily_ledger", "range": period,
+                       "metrics": ["total_revenue"], "group_by": ["day"]}])
+
+    model = QueryModel([("store_data_catalog", {}), month_query(previous), trend, "第一张图。",
+                        ("store_data_catalog", {}), month_query(earlier), "第二张图已生成。", trend, "当月新图已实际准备。"])
     async with chat_app(tmp_path, model) as (client, _, _):
-        await save_day(client, "2026-07-01", 19)
-        await save_day(client, "2026-08-01", 99)
+        await save_day(client, previous["start"], 19)
+        await save_day(client, earlier["start"], 99)
         assert (await ask(client, "我想看上个月月内每天的收入的折线图"))["status"] == "completed"
         run = await ask(client, "上上个月的呢")
         assert run["status"] == "completed", run
         messages = (await client.get("/api/agent/1/conversation")).json()["messages"]
         assert len(messages[-1]["charts"]) == 1
         chart = messages[-1]["charts"][0]
-        assert chart["range"] == {"start": "2026-08-01", "end": "2026-08-31"}
+        assert chart["range"] == earlier
         snapshot = (await client.get(f"/api/agent/1/messages/{messages[-1]['id']}/charts/{chart['chart_id']}")).json()
-        assert len(snapshot["payload"]["points"]) == 31
+        assert len(snapshot["payload"]["points"]) == earlier_end.day
         assert snapshot["payload"]["points"][0]["values"]["total_revenue"]["exact"] == "99"
         assert "第二张图已生成" not in run["output"]
 
