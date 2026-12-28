@@ -166,10 +166,25 @@ async function expectNoHorizontalOverflow(page: Page) {
   }))).toEqual({ documentFits: true, bodyFits: true });
 }
 
-async function expectRecordRowsUseAtMostTwoLines(rows: Locator) {
+async function expectInlineRecordActions(rows: Locator) {
+  await expect(rows).toHaveCount(2);
   for (const row of await rows.all()) {
-    const cellBoxes = await row.locator(":scope > *").evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
-    expect(new Set(cellBoxes.map((box) => Math.round(box.y + box.height / 2))).size).toBeLessThanOrEqual(2);
+    const boxes = await row.locator(":scope > div:nth-child(-n+2), button").evaluateAll(nodes =>
+      nodes.map(node => node.getBoundingClientRect().toJSON()));
+    const centers = boxes.map(box => box.y + box.height / 2);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+    for (const [i, box] of boxes.entries()) {
+      if (i) expect(box.left).toBeGreaterThanOrEqual(boxes[i - 1].right + 4);
+      if (i >= 2) {
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+    }
+    const bounds = (await row.boundingBox())!;
+    expect(boxes[0].width).toBeGreaterThan(0);
+    expect(boxes.at(-1)!.right).toBeLessThanOrEqual(bounds.x + bounds.width + 1);
+    expect(bounds.height).toBeGreaterThanOrEqual(60);
+    expect(bounds.height).toBeLessThanOrEqual(70);
   }
 }
 
@@ -268,7 +283,7 @@ test("390x844 record and company actions stay compact and keyboard-operable", as
   await expect(recordsRegion.getByText("公司名称")).toBeHidden();
   const rows = recordsRegion.getByRole("listitem");
   await expect(rows).toHaveCount(2);
-  await expectRecordRowsUseAtMostTwoLines(rows);
+  await expectInlineRecordActions(rows);
 
   await expect(page.getByRole("button", { name: "确认Alpha Fleet Services开票记录到账" })).toBeVisible();
   await expect(page.getByRole("button", { name: "编辑Alpha Fleet Services开票记录" })).toHaveCount(0);
@@ -288,7 +303,7 @@ test("390x844 record and company actions stay compact and keyboard-operable", as
   await expect(page.getByRole("menuitem", { name: "撤销Beta Logistics开票记录到账确认" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(confirmedMenu).toBeFocused();
-  const pendingColor = await recordsRegion.getByText("待到账", { exact: true }).evaluate((node) => getComputedStyle(node).backgroundColor);
+  const pendingColor = await rows.first().getByRole("button", { name: /确认.*到账/ }).evaluate((node) => getComputedStyle(node).backgroundColor);
   const confirmedColor = await recordsRegion.getByText("已确认", { exact: true }).evaluate((node) => getComputedStyle(node).backgroundColor);
   expect(pendingColor).not.toBe("rgba(0, 0, 0, 0)");
   expect(confirmedColor).not.toBe(pendingColor);
@@ -374,6 +389,34 @@ test("390x844 record and company actions stay compact and keyboard-operable", as
   await expectNoHorizontalOverflow(page);
 });
 
+test("narrow invoices keep long names readable and the largest amount beside the actions", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-07-21T10:00:00Z") });
+  await mockSettlementWorkbench(page);
+  const company = "东区国际汽车服务有限公司";
+  await page.route("**/api/settlements/1/months/2026-07", route => route.fulfill({ json: {
+    opening_month: "2026-07", daily_ledger_revenue: 0, confirmed_settlement_income: 3450,
+    pending_amount: 9999999999, monthly_total: 3450,
+    records: [{ ...records[0], company_name: company, amount: 9999999999 }, records[1]],
+  }}));
+  await page.goto("/settlements");
+  const rows = page.getByRole("region", { name: "开票记录列表" }).getByRole("listitem");
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(rows.first().getByText(company)).toBeVisible();
+    const amount = rows.first().getByText("€9,999,999,999");
+    await expect(amount).toBeVisible();
+    expect((await amount.boundingBox())!.height).toBeLessThanOrEqual(22);
+    const buttons = rows.first().getByRole("button");
+    for (const button of await buttons.all()) {
+      const bounds = (await button.boundingBox())!;
+      const price = (await amount.boundingBox())!;
+      expect(bounds.x).toBeGreaterThan(price.x + price.width);
+      expect(Math.abs(bounds.y + bounds.height / 2 - price.y - price.height / 2)).toBeLessThan(2);
+    }
+    await expectNoHorizontalOverflow(page);
+  }
+});
+
 test("768px workbench leaves readable space for company names beside the sidebar", async ({ page }) => {
   await openSettlementWorkbench(page, 768, 900);
   const rows = page.getByRole("region", { name: "开票记录列表" }).getByRole("listitem");
@@ -399,7 +442,7 @@ test("320px workbench wraps summaries and controls without horizontal overflow",
   expect(monthNavigationBox!.x + monthNavigationBox!.width).toBeLessThanOrEqual(320);
   await expect(page.getByRole("button", { name: "确认Alpha Fleet Services开票记录到账" })).toBeVisible();
   const rows = page.getByRole("region", { name: "开票记录列表" }).getByRole("listitem");
-  await expectRecordRowsUseAtMostTwoLines(rows);
+  await expectInlineRecordActions(rows);
   await expect(page.getByRole("button", { name: "Beta Logistics开票记录更多操作" })).toBeVisible();
   await expectWorkbenchOrder(page);
   await expectNoHorizontalOverflow(page);

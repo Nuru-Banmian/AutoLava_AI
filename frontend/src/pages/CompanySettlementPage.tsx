@@ -1297,7 +1297,7 @@ export function CompanySettlementPage() {
                             deleteRecordMutation.isPending;
                           return (
                             <li
-                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,max-content)_auto] items-center gap-x-2 gap-y-1 py-1.5 text-sm @xl:gap-x-3 @xl:px-2 @xl:hover:bg-muted/40 ${recordGridColumns}`}
+                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto_4.5rem_auto] items-center gap-x-1.5 py-2.5 text-sm @xl:gap-x-3 @xl:py-1.5 @xl:px-2 @xl:hover:bg-muted/40 ${recordGridColumns}`}
                               key={record.id}
                             >
                               <div className="min-w-0">
@@ -1308,22 +1308,22 @@ export function CompanySettlementPage() {
                                   {record.company_name}
                                 </span>
                               </div>
-                              <div className="min-w-0 text-right [overflow-wrap:anywhere]">
+                              <div className="min-w-0 whitespace-nowrap text-right">
                                 <span className="font-medium tabular-nums">
                                   {euro(record.amount)}
                                 </span>
                               </div>
-                              <div>
+                              <div className={record.status === "pending" ? "sr-only @xl:not-sr-only" : "justify-self-center @xl:justify-self-start"}>
                                 <span
                                   className={`inline-flex rounded-full px-2 py-0.5 text-sm font-medium ring-1 ring-inset ${record.status === "pending" ? "bg-amber-50 text-amber-800 ring-amber-200" : "bg-emerald-50 text-emerald-800 ring-emerald-200"}`}
                                 >
                                   {record.status === "pending" ? "待到账" : "已确认"}
                                 </span>
                               </div>
-                              <div className="col-span-3 flex flex-wrap justify-end gap-2 @xl:col-span-1">
+                              <div className="contents @xl:flex @xl:justify-end @xl:gap-2">
                                 {record.status === "pending" && (
                                   <Button
-                                    className="px-3"
+                                    className="whitespace-nowrap px-1 @xl:px-3"
                                     aria-label={`确认${record.company_name}开票记录到账`}
                                     disabled={actionsDisabled}
                                     onClick={() => openRecordTransition(record, transitionKind)}
