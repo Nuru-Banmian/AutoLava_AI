@@ -108,7 +108,6 @@ describe("App", () => {
     const nav = await screen.findByRole("navigation", { name: "移动导航" });
     expect(within(nav).getAllByRole("link")).toHaveLength(4);
     expect(within(nav).getAllByRole("link").map((link) => link.textContent)).toEqual(["首页", "记账", "记录", "更多"]);
-    expect(nav).toHaveClass("grid-cols-4");
     const more = await screen.findByRole("navigation", { name: "更多功能" }, { timeout: 3000 });
     expect(within(more).queryByRole("link", { name: "经营分析" })).not.toBeInTheDocument();
     expect(within(more).queryByRole("combobox", { name: "门店" })).not.toBeInTheDocument();
@@ -187,7 +186,7 @@ describe("App", () => {
     ]);
   });
 
-  it("shows company settlement in the enabled store only and keeps mobile bottom navigation stable", async () => {
+  it("shows company settlement in both navigation bars only for enabled stores", async () => {
     server.use(
       http.get("/api/stores/accessible", () => HttpResponse.json([
         { id: 1, name: "已启用", timezone: "Europe/Rome", company_settlement_enabled: true },
@@ -206,7 +205,9 @@ describe("App", () => {
       "首页", "记账", "营业记录", "公司结算",
     ]);
     const mobile = screen.getByRole("navigation", { name: "移动导航" });
-    expect(within(mobile).getAllByRole("link")).toHaveLength(4);
+    expect(within(mobile).getAllByRole("link").map(link => link.textContent)).toEqual([
+      "首页", "记账", "记录", "公司结算", "更多",
+    ]);
     expect(within(screen.getByRole("navigation", { name: "更多功能" })).getByRole("link", { name: "公司结算" })).toBeInTheDocument();
 
     await userEvent.selectOptions(
@@ -214,6 +215,8 @@ describe("App", () => {
       "2",
     );
     await waitFor(() => expect(within(desktop).queryByRole("link", { name: "公司结算" })).not.toBeInTheDocument());
+    expect(within(mobile).queryByRole("link", { name: "公司结算" })).not.toBeInTheDocument();
+    expect(within(mobile).getAllByRole("link")).toHaveLength(4);
     expect(within(screen.getByRole("navigation", { name: "更多功能" })).queryByRole("link", { name: "公司结算" })).not.toBeInTheDocument();
   });
 
@@ -261,6 +264,8 @@ describe("App", () => {
       expect(within(desktop).getByRole("link", { name: "公司结算" })).toBeInTheDocument();
     });
     expect(await screen.findByRole("heading", { name: "公司结算" })).toBeInTheDocument();
+    const mobile = within(screen.getByRole("navigation", { name: "移动导航" }));
+    expect(mobile.getByRole("link", { current: "page" })).toHaveTextContent("公司结算");
     expect(await screen.findByLabelText("开票月份")).toBeInTheDocument();
     expect((await screen.findAllByText("€420")).length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("button", { name: "结算公司管理" }));

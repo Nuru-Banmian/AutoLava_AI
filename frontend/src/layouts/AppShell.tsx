@@ -30,7 +30,7 @@ function Navigation({ surface }: { surface: "desktop" | "mobile" }) {
     {navigationFor(user.role, surface, selected?.company_settlement_enabled).map(({ to, label, end }) => {
       const Icon = icons[to];
       const isMorePage = to === "/more" && surface === "mobile" &&
-        ["/more", "/settlements", "/account", "/admin"].some((path) => Boolean(matchPath({ path, end: false }, pathname)));
+        ["/account", "/admin"].some((path) => Boolean(matchPath({ path, end: false }, pathname)));
       const isActive = isMorePage || Boolean(matchPath({ path: to, end: end ?? false }, pathname));
       return <Link
         key={to}
@@ -38,7 +38,7 @@ function Navigation({ surface }: { surface: "desktop" | "mobile" }) {
         aria-current={isActive ? "page" : undefined}
         className={surface === "desktop"
           ? `flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${isActive ? "bg-white text-primary" : "text-primary-foreground/85 hover:bg-white/10 hover:text-primary-foreground"}`
-          : `flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-xs font-semibold ${isActive ? "bg-accent text-primary" : "text-muted-foreground hover:bg-muted"}`}
+          : `flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-1.5 text-xs font-semibold ${isActive ? "bg-accent text-primary" : "text-muted-foreground hover:bg-muted"}`}
       >
         <Icon aria-hidden="true" className="size-5 shrink-0" />
         <span className="truncate">{label}</span>
@@ -83,7 +83,7 @@ export function AppShell() {
         {!isAdminRoute && storeError && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert"><span>门店加载失败，请重试</span><Button aria-label="重试门店" onClick={() => { void refetchStores(); }} size="sm" variant="outline">重试</Button></div>}
         <Outlet />
       </main>
-      <nav aria-label="移动导航" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 gap-1 border-t bg-card px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_12px_rgb(15_23_42_/_4%)] md:hidden"><Navigation surface="mobile" /></nav>
+      <nav aria-label="移动导航" className="fixed inset-x-0 bottom-0 z-40 grid grid-flow-col auto-cols-fr gap-1 border-t bg-card px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_12px_rgb(15_23_42_/_4%)] md:hidden"><Navigation surface="mobile" /></nav>
     </div>
   );
 }

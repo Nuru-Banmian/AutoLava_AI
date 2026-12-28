@@ -33,9 +33,18 @@ for (const width of [320, 390, 768, 1024, 1280]) {
     expect(await store.evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(16);
     if (width < 768) {
       const navigation = page.getByRole("navigation", { name: "移动导航" });
-      await expect(navigation.getByRole("link")).toHaveText(["首页", "记账", "记录", "更多"]);
+      const links = navigation.getByRole("link");
+      await expect(links).toHaveText(["首页", "记账", "记录", "公司结算", "更多"]);
+      const boxes = await links.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      expect(new Set(boxes.map(box => box.y)).size).toBe(1);
+      expect(boxes.every(box => box.width >= 44 && box.height >= 44)).toBe(true);
+      const label = navigation.getByRole("link", { name: "公司结算" }).locator("span");
+      expect(await label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
     }
     await store.selectOption("2");
+    if (width < 768) {
+      await expect(page.getByRole("navigation", { name: "移动导航" }).getByRole("link")).toHaveText(["首页", "记账", "记录", "更多"]);
+    }
     await expect(page.getByRole("link", { name: "公司结算", exact: true })).toHaveCount(0);
     await page.getByRole("navigation", { name: "更多功能" }).getByRole("link", { name: "修改密码" }).click();
     await expect(page.getByRole("heading", { name: "修改密码" })).toBeVisible();
