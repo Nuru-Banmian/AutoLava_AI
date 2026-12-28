@@ -40,7 +40,7 @@ async function fitsScreen(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 }
 
-test("两端工作台逐条忽略、恢复与分析日历往返", async ({ page, request }) => {
+test("两端工作台逐条忽略、撤销与分析日历往返", async ({ page, request }) => {
   const { username, storeId } = await identity(request, "user");
   const stores = await (await request.get("/api/stores/accessible")).json();
   const timeZone = stores.find((store: { id: number }) => store.id === storeId).timezone;
@@ -61,14 +61,11 @@ test("两端工作台逐条忽略、恢复与分析日历往返", async ({ page,
   await expect(tasks.getByRole("listitem")).toHaveCount(1);
   await tasks.getByRole("button", { name: /忽略.*未统计/ }).click();
   await expect(tasks).toHaveCount(0);
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(tasks.getByRole("listitem")).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole("slider", { name: "查看每日台账营业额" })).toBeVisible();
-  await page.getByRole("button", { name: "已忽略提醒" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("listitem")).toHaveCount(2);
-  await dialog.getByRole("button", { name: /恢复.*未统计/ }).click();
-  await expect(dialog.getByRole("listitem")).toHaveCount(1);
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "已忽略提醒" })).toHaveCount(0);
   await expect(tasks.getByRole("listitem")).toHaveCount(1);
   await page.getByRole("button", { name: "近半年" }).click();
   await expect(page.getByRole("slider", { name: "查看每月总收入" })).toHaveAttribute("aria-valuemax", "5");

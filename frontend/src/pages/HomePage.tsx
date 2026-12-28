@@ -65,7 +65,7 @@ function Workbench({ store, today }: { store: AccessibleStore; today: string }) 
   const month = useIncome(store.id, today, false);
   const six = useIncome(store.id, today, true, monthly);
   const trend = monthly ? six : month;
-  const { manager, panel } = useHomeReminders(store.id, today, active, store.company_settlement_enabled);
+  const { overlay, panel } = useHomeReminders(store.id, today, active, store.company_settlement_enabled);
   const summary = month.data?.income_summary;
   const hasLedger = month.data?.daily.some(day => day.revenue != null);
   const hasIncome = !!summary && (hasLedger || summary.confirmed_settlement_income > 0);
@@ -85,10 +85,11 @@ function Workbench({ store, today }: { store: AccessibleStore; today: string }) 
   return <section className="wb" aria-label="记账工作台">
     <header className="wb-row wb-header">
       <div><h1>记账工作台</h1><time dateTime={today}>{today} · {weekday.format(parseISO(today))}</time></div>
-      <div>{manager}<button onClick={() => void refresh()} disabled={refreshing} aria-label="刷新工作台" title="刷新工作台">
+      <div><button onClick={() => void refresh()} disabled={refreshing} aria-label="刷新工作台" title="刷新工作台">
         <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
       </button></div>
     </header>
+    {overlay}
     {!active && <p role="status">该门店已归档，仅可查看历史数据和经营分析。</p>}
     <div className="wb-box wb-hero">
       <section aria-label="今日状态">

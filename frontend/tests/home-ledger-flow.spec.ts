@@ -171,14 +171,14 @@ test("monthly reminders count visible companies, preserve earlier ignores and re
   await page.getByRole("button", { name: "撤销" }).click();
   await expect(panel.getByRole("link", { name: /2026年6月.*3 家公司待结算/ })).toBeVisible();
   expect(invoices.filter(item => item.ignored).map(item => item.invoice_id)).toEqual([5]);
-  await page.getByRole("button", { name: "已忽略提醒" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: /恢复.*#5/ }).click();
-  await expect(page.getByText("暂无可恢复的提醒")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(panel.getByRole("link", { name: /2026年6月.*4 家公司待结算/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "已忽略提醒" })).toHaveCount(0);
   await ignore.click();
   await panel.getByRole("button", { name: /忽略2025年6月/ }).click();
   await expect(panel).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("slider", { name: "查看每日台账营业额" })).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /已忽略提醒|撤销/ })).toHaveCount(0);
 });
 
 test("workbench keeps circular markers and readable labels next to long reminders and at full width", async ({ page }) => {
