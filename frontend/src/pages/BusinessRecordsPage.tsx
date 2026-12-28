@@ -331,7 +331,7 @@ function Records() {
         )}
       </div>
       <div className={mobileRecord ? "hidden lg:block" : ""}>
-      <div className="grid gap-3 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:min-h-0 lg:grid-cols-[minmax(25rem,1fr)_minmax(0,1fr)]">
         <div ref={listContainer} className={mobileRecord ? "hidden min-w-0 overflow-x-hidden lg:flex lg:min-h-0 lg:flex-col" : "min-w-0 overflow-x-hidden lg:flex lg:min-h-0 lg:flex-col"}>
           {hasWindowData && <div className="hidden lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:block">
             <RecordTable

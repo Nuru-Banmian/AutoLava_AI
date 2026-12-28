@@ -27,10 +27,16 @@ export function RecordTable({ records, selectedDate, loading, error, onSelect, o
   if (records.length === 0) return <p className="rounded-md border border-dashed p-4 text-muted-foreground">暂无记录</p>;
 
   return (
-    <div className="w-full">
-      <table className="w-full table-fixed text-left text-sm">
+    <div className="@container w-full">
+      <table className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere]">
+        <colgroup>
+          <col className="w-[clamp(12.25rem,41cqi,15rem)]" />
+          <col className="w-[19%]" />
+          <col className="w-[20%]" />
+          <col />
+        </colgroup>
         <thead className="border-b border-border text-muted-foreground">
-          <tr><th scope="col" className="px-3 py-2">日期</th><th scope="col" className="px-3 py-2">状态</th><th scope="col" className="px-3 py-2">总营业额</th><th scope="col" className="px-3 py-2">天气</th></tr>
+          <tr><th scope="col" className="px-2 py-2">日期</th><th scope="col" className="px-2 py-2">状态</th><th scope="col" className="px-2 py-2">总营业额</th><th scope="col" className="px-2 py-2">天气</th></tr>
         </thead>
         <tbody>
           {records.map((record) => {
@@ -47,10 +53,10 @@ export function RecordTable({ records, selectedDate, loading, error, onSelect, o
                 onKeyDown={(event) => activateFromKeyboard(event, record)}
                 className={selected ? "cursor-pointer border-l-4 border-primary bg-primary/10" : "cursor-pointer border-l-4 border-transparent hover:bg-muted/60"}
               >
-                <td className="whitespace-normal break-keep px-3 py-1.5">{dateLabel}</td>
-                <td className="px-3 py-1.5">{isUnrecorded ? "未录入" : record.is_open}</td>
-                <td className="px-3 py-1.5 tabular-nums">{isUnrecorded ? "—" : formatWholeEuro(record.daily_revenue)}</td>
-                <td className="px-3 py-1.5">{isUnrecorded ? "—" : record.weather_legacy ? `历史旧值：${record.weather}` : record.weather ?? "—"}</td>
+                <td className="whitespace-nowrap tabular-nums px-2 py-2.5">{dateLabel}</td>
+                <td className="px-2 py-2.5">{isUnrecorded ? "未录入" : record.is_open}</td>
+                <td className="px-2 py-2.5 tabular-nums">{isUnrecorded ? "—" : formatWholeEuro(record.daily_revenue)}</td>
+                <td className="px-2 py-2.5">{isUnrecorded ? "—" : record.weather_legacy ? `历史旧值：${record.weather}` : record.weather ?? "—"}</td>
               </tr>
             );
           })}
