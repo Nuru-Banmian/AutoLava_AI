@@ -271,6 +271,37 @@ test("owner configures shared-store income, a user membership, and a mapped stor
   await expect(globalStorePicker.locator("option:checked")).toHaveText("Milano Nord");
 });
 
+test("income controls stay in one row and wide screens show both store panels", async ({ page }) => {
+  await mockAdminApi(page, {});
+  await page.goto("/login");
+  await page.getByLabel("用户名").fill("administrator");
+  await page.getByLabel("密码", { exact: true }).fill("password-123");
+  await page.getByRole("button", { name: "登录" }).click();
+  await page.goto("/admin");
+  const income = page.getByRole("region", { name: "收入项目" });
+  const details = page.getByRole("region", { name: "门店资料" });
+  const row = income.getByRole("listitem").filter({ has: page.getByLabel("项目名称 现金") });
+  await expect(row).toBeVisible();
+  for (const width of [1440, 1280, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    const [a, b, r] = await Promise.all([income.boundingBox(), details.boundingBox(), row.boundingBox()]);
+    expect(r!.height).toBeLessThanOrEqual(56);
+    if (width >= 1280) {
+      expect(a!.x + a!.width).toBeLessThan(b!.x);
+      expect(a!.y).toBeCloseTo(b!.y, 0);
+    } else {
+      expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y);
+    }
+    const controls = await row.locator("input, button").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect()));
+    expect(controls).toHaveLength(5);
+    for (const [index, box] of controls.entries()) {
+      expect(box.width).toBeGreaterThan(0);
+      if (index) expect(box.left).toBeGreaterThanOrEqual(controls[index - 1].right);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
 test("store and user creation stays attached to each list across admin breakpoints", async ({ page }) => {
   await mockAdminApi(page, {});
   await page.setViewportSize({ width: 1280, height: 900 });

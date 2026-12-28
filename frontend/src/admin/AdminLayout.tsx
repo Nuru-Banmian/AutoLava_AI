@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import "./AdminLayout.css";
+
 export type AdminTab = "stores" | "users" | "status";
 
 export const orderedAdminTabs: { value: AdminTab; label: string }[] = [
@@ -20,13 +22,13 @@ export function AdminLayout({ tab, onTabChange, panels }: {
   panels: Record<AdminTab, ReactNode>;
 }) {
   return (
-    <section className="min-w-0 space-y-6">
-      <div className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">系统管理</h1><p className="text-sm leading-6 text-muted-foreground">配置用户、门店与业务基础数据。</p></div>
-      <Tabs value={tab} onValueChange={(value) => onTabChange(value as AdminTab)}>
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-border bg-card p-1.5 shadow-sm">
-          {orderedAdminTabs.map((item) => <TabsTrigger className="min-h-11 min-w-0 flex-1 whitespace-normal px-3 sm:flex-none" key={item.value} value={item.value}>{item.label}</TabsTrigger>)}
+    <section className="admin-page min-w-0">
+      <Tabs className="grid min-w-0 items-center gap-3 sm:grid-cols-[auto_minmax(0,1fr)]" value={tab} onValueChange={(value) => onTabChange(value as AdminTab)}>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">系统管理</h1>
+        <TabsList className="h-auto min-h-0 w-full gap-1 border-border p-1 shadow-sm sm:w-auto sm:justify-self-end">
+          {orderedAdminTabs.map((item) => <TabsTrigger className="min-h-11 min-w-0 flex-1 whitespace-normal px-1 sm:flex-none sm:px-4" key={item.value} value={item.value}>{item.label}</TabsTrigger>)}
         </TabsList>
-        {orderedAdminTabs.map((item) => <TabsContent className="mt-4 min-w-0 space-y-4" key={item.value} value={item.value}>{panels[item.value]}</TabsContent>)}
+        {orderedAdminTabs.map((item) => <TabsContent className="col-span-full mt-0 min-w-0 space-y-3" key={item.value} value={item.value}>{panels[item.value]}</TabsContent>)}
       </Tabs>
     </section>
   );

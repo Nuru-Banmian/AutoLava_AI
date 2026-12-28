@@ -253,8 +253,8 @@ export function UsersPanel() {
   } else if (!selectedUser) {
     editor = null;
   } else if (selectedUser.role === "admin" && !actor?.is_owner) {
-    editor = <section className="min-w-0 space-y-2 rounded-xl border border-border bg-card p-4 shadow-sm [overflow-wrap:anywhere] sm:p-5">
-      <h2 className="text-lg font-semibold">{selectedUser.username}</h2>
+    editor = <section className="admin-card min-w-0 rounded-xl border border-border bg-card shadow-sm [overflow-wrap:anywhere]">
+      <h2 className="text-base font-semibold">{selectedUser.username}</h2>
       <p className="text-sm leading-6 text-muted-foreground">从管理员账号只能由主管理员编辑</p>
     </section>;
   } else {
@@ -279,7 +279,7 @@ export function UsersPanel() {
   return <div className="min-w-0 space-y-4">
     <ErrorMessage error={users.error} />
     <ErrorMessage error={stores.error} />
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(13rem,18rem)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+    <div className="grid min-w-0 gap-3 lg:grid-cols-[11.5rem_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
       <div
         aria-label="用户列表操作"
         className="flex min-w-0 items-center gap-2 lg:col-start-1 lg:row-start-1"
@@ -310,12 +310,12 @@ export function UsersPanel() {
           {list.map((user) => <li key={user.id}>
             <button
               aria-pressed={selection === user.id}
-              className={`min-h-11 w-full border-l-4 p-3 text-left transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50 ${selection === user.id ? "border-l-primary bg-primary/10 text-primary" : "border-l-transparent hover:bg-accent"}`}
+              className={`min-h-11 w-full border-l-4 px-3 py-2 text-left text-sm transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50 ${selection === user.id ? "border-l-primary bg-primary/10 text-primary" : "border-l-transparent hover:bg-accent"}`}
               onClick={() => select(user.id)}
               type="button"
             >
               <span className="block font-semibold">{user.username}</span>
-              <span className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
+              <span className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                 <span>{user.role === "admin" ? "从管理员" : "员工"}</span>
                 <span>{user.is_active ? "启用" : "停用"}</span>
                 <span>{user.store_ids.length} 个门店</span>

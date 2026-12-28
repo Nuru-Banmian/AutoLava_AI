@@ -96,7 +96,7 @@ export function StoreWorkspace() {
     />;
   } else if (selectedStore) {
     const capturedStoreId = selectedStore.id;
-    cards = <div className="min-w-0 space-y-4">
+    cards = <div className="admin-store-cards">
       <IncomeItemsPanel key={`income-${selection}`} onDirtyChange={updateIncomeDirty} storeId={selectedStore.id} />
       <StoreDetailsCard
         key={`details-${selection}`}
@@ -127,7 +127,7 @@ export function StoreWorkspace() {
 
   return <div className="min-w-0 space-y-4">
     {stores.error && <p role="alert" className="text-sm leading-6 text-destructive [overflow-wrap:anywhere]">{friendlyApiError(stores.error, "门店加载失败")}</p>}
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+    <div className="grid min-w-0 gap-3 lg:grid-cols-[11.5rem_minmax(0,1fr)] xl:grid-cols-[12.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
       <div
         aria-label="门店列表操作"
         className="flex min-w-0 items-center gap-2 lg:col-start-1 lg:row-start-1"
@@ -152,17 +152,17 @@ export function StoreWorkspace() {
           {list.map((store) => <li key={store.id}>
             <button
               aria-pressed={selection === store.id}
-              className={`min-h-11 w-full border-l-4 p-3 text-left transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${selection === store.id ? "border-l-primary bg-primary/10 text-primary" : "border-l-transparent hover:bg-accent"}`}
+              className={`min-h-11 w-full border-l-4 px-3 py-2 text-left text-sm transition-colors [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${selection === store.id ? "border-l-primary bg-primary/10 text-primary" : "border-l-transparent hover:bg-accent"}`}
               onClick={() => select(store.id)}
               type="button"
             >
               <span className="block font-semibold">{store.name}</span>
-              <span className="mt-1 block text-xs leading-5 text-muted-foreground">{store.address}</span>
+              <span className="block text-xs leading-5 text-muted-foreground">{store.address}</span>
             </button>
           </li>)}
         </ul>
       </aside>
-      <main className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">{cards}</main>
+      <main className="admin-store-body min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">{cards}</main>
     </div>
   </div>;
 }

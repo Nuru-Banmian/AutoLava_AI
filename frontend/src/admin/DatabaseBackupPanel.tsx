@@ -33,12 +33,12 @@ export function DatabaseBackupPanel() {
 
   return (
     <section
-      className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm [overflow-wrap:anywhere] sm:p-5"
+      className="admin-card admin-backup min-w-0 rounded-xl border border-border bg-card shadow-sm [overflow-wrap:anywhere]"
       aria-labelledby="database-backup-title"
     >
-      <div className="space-y-2">
-        <h2 className="text-lg font-semibold" id="database-backup-title">数据库备份</h2>
-        <p className="text-sm leading-6 text-muted-foreground">
+      <div className="space-y-1">
+        <h2 className="text-base font-semibold" id="database-backup-title">数据库备份</h2>
+        <p className="text-sm leading-5 text-muted-foreground">
           手动下载当前数据库的完整快照，用于离线保管。手动下载不会上传到百度网盘。
         </p>
       </div>
