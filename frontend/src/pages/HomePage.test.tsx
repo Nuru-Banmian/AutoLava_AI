@@ -150,7 +150,7 @@ it("isolates reminder failures from the next shop", async () => {
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
-it("keeps an item on failure, collapses the last ignored row and supports restoration", async () => {
+it("keeps an item on failure, collapses the last ignored row and allows immediate undo without a history menu", async () => {
   let fail = true;
   let ignored = false;
   const key = "missing:2026-07-04";
@@ -174,8 +174,8 @@ it("keeps an item on failure, collapses the last ignored row and supports restor
   fireEvent.click(hide);
   expect(await screen.findByRole("button", { name: "撤销" })).toBeInTheDocument();
   expect(screen.queryByRole("region", { name: "需要关注" })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "已忽略提醒" }));
-  fireEvent.click(await screen.findByRole("button", { name: /恢复7 月/ }));
+  expect(screen.queryByRole("button", { name: "已忽略提醒" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "撤销" }));
   await waitFor(() => expect(ignored).toBe(false));
-  expect(await screen.findByText("暂无可恢复的提醒")).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: /忽略7 月/ })).toBeInTheDocument();
 });

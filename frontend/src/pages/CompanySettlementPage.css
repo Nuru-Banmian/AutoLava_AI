@@ -1,0 +1,17 @@
+@media (min-width: 768px) and (pointer: fine) {
+  .settlement-page button {
+    min-height: 36px;
+    padding-block: 6px;
+  }
+  .settlement-page button.size-11 {
+    min-width: 36px;
+    width: 36px;
+    height: 36px;
+  }
+  .settlement-page input:not([type="checkbox"]), .settlement-page select {
+    min-height: 36px;
+    height: 36px;
+    padding-block: 5px;
+    font-size: 14px;
+  }
+}

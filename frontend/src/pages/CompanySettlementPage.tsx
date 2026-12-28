@@ -30,6 +30,8 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useStore } from "@/stores/StoreProvider";
 
+import "./CompanySettlementPage.css";
+
 type SettlementWorkspace = components["schemas"]["SettlementWorkspaceResponse"];
 type SettlementCompany = components["schemas"]["CompanyResponse"];
 type SettlementRecord = components["schemas"]["SettlementRecordResponse"];
@@ -60,7 +62,7 @@ function euro(value: number) {
 }
 
 const MAX_SETTLEMENT_AMOUNT = 9_999_999_999;
-const recordGridColumns = "lg:grid-cols-[minmax(0,1fr)_8rem_7rem_11rem]";
+const recordGridColumns = "@xl:grid-cols-[minmax(0,1fr)_8rem_6rem_10rem]";
 
 function validAmount(value: string) {
   const amount = Number(value);
@@ -468,9 +470,9 @@ function CompanyList({
       </p>
     );
   return (
-    <ul className="grid gap-1" ref={listRef}>
+    <ul className="divide-y" ref={listRef}>
       {companies.map((company) => (
-        <li className="relative min-w-0 rounded-md border px-2 py-1" key={company.id}>
+        <li className="relative min-w-0 px-2 py-1" key={company.id}>
           {editing === company.id ? (
             <form
               className="flex min-w-0 flex-wrap gap-2"
@@ -1058,16 +1060,16 @@ export function CompanySettlementPage() {
     );
 
   return (
-    <section className="grid min-w-0 gap-5" aria-labelledby="settlement-title">
-      <header className="flex min-w-0 flex-wrap items-end justify-between gap-4">
+    <section className="settlement-page @container grid min-w-0 gap-3" aria-labelledby="settlement-title">
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 id="settlement-title" className="text-2xl font-semibold tracking-tight">
+          <h1 id="settlement-title" className="text-xl font-semibold tracking-tight sm:text-2xl">
             公司结算
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">按开票月份登记记录并跟踪到账状态。</p>
         </div>
         {workspace.data && (
-          <div className="flex min-w-0 items-end gap-2" role="group" aria-label="月份导航">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2" role="group" aria-label="月份导航">
+            <span aria-hidden="true" className="hidden text-sm text-muted-foreground sm:block">开票月份</span>
             <Button
               aria-label="前一月"
               onClick={() => changeMonth(shiftMonth(month, -1))}
@@ -1077,18 +1079,15 @@ export function CompanySettlementPage() {
             >
               <ChevronLeft aria-hidden="true" />
             </Button>
-            <label className="grid min-w-0 gap-1 text-sm font-medium">
-              开票月份
-              <Input
-                aria-label="开票月份"
-                className="min-w-0"
-                max={currentMonth}
-                onChange={(event) => changeMonth(event.target.value)}
-                required
-                type="month"
-                value={month}
-              />
-            </label>
+            <Input
+              aria-label="开票月份"
+              className="min-w-0 w-auto"
+              max={currentMonth}
+              onChange={(event) => changeMonth(event.target.value)}
+              required
+              type="month"
+              value={month}
+            />
             <Button
               aria-label="后一月"
               disabled={!month || month >= currentMonth}
@@ -1105,10 +1104,10 @@ export function CompanySettlementPage() {
       {workspace.data && (
         <>
           <section
-            className="grid gap-4 rounded-xl border bg-card p-4 shadow-sm"
+            className="grid min-w-0 gap-2 rounded-xl border bg-card p-3 sm:px-4"
             aria-labelledby="monthly-summary-title"
           >
-            <h2 className="text-lg font-semibold" id="monthly-summary-title">
+            <h2 className="text-base font-semibold" id="monthly-summary-title">
               月度汇总
             </h2>
             {monthSummary.isLoading ? (
@@ -1122,28 +1121,28 @@ export function CompanySettlementPage() {
               </div>
             ) : (
               monthSummary.data && (
-                <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-xl bg-muted/50 p-3">
+                <dl className="grid grid-cols-2 gap-2 @xl:grid-cols-4 @xl:gap-3">
+                  <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
                     <dt className="text-sm text-muted-foreground">日常营业额</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
+                    <dd className="text-base font-semibold tabular-nums sm:text-lg">
                       {euro(monthSummary.data.daily_ledger_revenue)}
                     </dd>
                   </div>
-                  <div className="rounded-xl bg-muted/50 p-3">
+                  <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
                     <dt className="text-sm text-muted-foreground">已确认公司结算</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
+                    <dd className="text-base font-semibold tabular-nums sm:text-lg">
                       {euro(monthSummary.data.confirmed_settlement_income)}
                     </dd>
                   </div>
-                  <div className="rounded-xl bg-muted/50 p-3">
+                  <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
                     <dt className="text-sm text-muted-foreground">待到账金额</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
+                    <dd className="text-base font-semibold tabular-nums sm:text-lg">
                       {euro(monthSummary.data.pending_amount)}
                     </dd>
                   </div>
-                  <div className="rounded-xl bg-muted/50 p-3">
+                  <div className="min-w-0 rounded-lg bg-muted/60 px-3 py-2">
                     <dt className="text-sm text-muted-foreground">月度总收入</dt>
-                    <dd className="mt-1 text-lg font-semibold tabular-nums">
+                    <dd className="text-base font-semibold tabular-nums text-primary sm:text-lg">
                       {euro(monthSummary.data.monthly_total)}
                     </dd>
                   </div>
@@ -1152,15 +1151,15 @@ export function CompanySettlementPage() {
             )}
           </section>
           <section
-            className="grid gap-4 rounded-xl border bg-card p-4 shadow-sm"
+            className="grid min-w-0 gap-2 rounded-xl border bg-card p-3 sm:px-4"
             aria-labelledby="record-registration-title"
           >
-            <h2 className="text-lg font-semibold" id="record-registration-title">
+            <h2 className="text-base font-semibold" id="record-registration-title">
               登记开票记录
             </h2>
             <form
               aria-labelledby="record-registration-title"
-              className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(12rem,1fr)_minmax(12rem,1fr)_auto]"
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2 @xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto] @xl:gap-3"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (!selected || !month || !companyId || !validAmount(amount)) return;
@@ -1176,7 +1175,7 @@ export function CompanySettlementPage() {
                 });
               }}
             >
-              <label className="grid min-w-0 gap-1 text-sm font-medium">
+              <label className="col-span-full grid min-w-0 gap-1 text-sm font-medium @xl:col-span-1">
                 结算公司
                 <select
                   aria-label="结算公司"
@@ -1189,7 +1188,7 @@ export function CompanySettlementPage() {
                   required
                   value={companyId}
                 >
-                  <option value="">请选择使用中的结算公司</option>
+                  <option value="">请选择结算公司</option>
                   {(active.data ?? []).map((company) => (
                     <option key={company.id} value={company.id}>
                       {company.name}
@@ -1218,7 +1217,7 @@ export function CompanySettlementPage() {
               </label>
               <div className="flex items-end">
                 <Button
-                  className="w-full lg:w-auto"
+                  className="px-3"
                   disabled={
                     recordMutation.isPending || !month || !companyId || !validAmount(amount)
                   }
@@ -1261,14 +1260,14 @@ export function CompanySettlementPage() {
             )}
           </section>
           <section
-            className="grid gap-4 rounded-xl border bg-card p-4 shadow-sm"
+            className="grid min-w-0 gap-2 rounded-xl border bg-card p-3 sm:px-4"
             aria-labelledby="records-title"
           >
-            <div>
-              <h2 className="text-lg font-semibold" id="records-title">
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h2 className="text-base font-semibold" id="records-title">
                 开票记录列表
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">到账确认不会记录单独日期。</p>
+              <p className="text-[13px] text-muted-foreground">到账确认不会记录单独日期。</p>
             </div>
             {monthSummary.isLoading ? (
               <p role="status">正在加载开票记录…</p>
@@ -1281,14 +1280,14 @@ export function CompanySettlementPage() {
                     <div>
                       <div
                         aria-hidden="true"
-                        className={`mb-2 hidden gap-3 px-3 text-sm font-medium text-muted-foreground lg:grid ${recordGridColumns}`}
+                        className={`hidden gap-3 rounded-md bg-muted/60 px-2 py-1.5 text-sm font-medium text-muted-foreground @xl:grid ${recordGridColumns}`}
                       >
                         <span>公司名称</span>
                         <span className="text-right">金额</span>
                         <span>状态</span>
                         <span className="text-right">操作</span>
                       </div>
-                      <ul aria-label={`${month}开票记录`} className="grid gap-2">
+                      <ul aria-label={`${month}开票记录`} className="divide-y">
                         {monthSummary.data.records.map((record) => {
                           const transitionKind: RecordTransitionKind =
                             record.status === "pending" ? "confirm" : "revoke";
@@ -1298,18 +1297,18 @@ export function CompanySettlementPage() {
                             deleteRecordMutation.isPending;
                           return (
                             <li
-                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-2 rounded-lg border p-3 ${recordGridColumns}`}
+                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,max-content)_auto] items-center gap-x-2 gap-y-1 py-1.5 text-sm @xl:gap-x-3 @xl:px-2 @xl:hover:bg-muted/40 ${recordGridColumns}`}
                               key={record.id}
                             >
                               <div className="min-w-0">
                                 <span
-                                  className="block break-words font-medium"
+                                  className="block font-medium [overflow-wrap:anywhere]"
                                   title={record.company_name}
                                 >
                                   {record.company_name}
                                 </span>
                               </div>
-                              <div className="min-w-0 text-right">
+                              <div className="min-w-0 text-right [overflow-wrap:anywhere]">
                                 <span className="font-medium tabular-nums">
                                   {euro(record.amount)}
                                 </span>
@@ -1321,9 +1320,10 @@ export function CompanySettlementPage() {
                                   {record.status === "pending" ? "待到账" : "已确认"}
                                 </span>
                               </div>
-                              <div className="col-span-3 flex flex-wrap justify-end gap-2 lg:col-span-1">
+                              <div className="col-span-3 flex flex-wrap justify-end gap-2 @xl:col-span-1">
                                 {record.status === "pending" && (
                                   <Button
+                                    className="px-3"
                                     aria-label={`确认${record.company_name}开票记录到账`}
                                     disabled={actionsDisabled}
                                     onClick={() => openRecordTransition(record, transitionKind)}
@@ -1542,11 +1542,11 @@ export function CompanySettlementPage() {
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-          <section className="grid min-w-0 gap-3 rounded-xl border bg-card p-4 shadow-sm" aria-labelledby="company-management-title">
+          <section className="grid min-w-0 gap-2 rounded-xl border bg-card px-3 py-1.5 sm:px-4" aria-labelledby="company-management-title">
             <h2 id="company-management-title">
               <button
                 aria-expanded={companyManagementOpen}
-                className="group flex min-h-11 w-full min-w-0 items-center gap-3 py-2 text-left text-lg font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                className="group flex min-h-11 w-full min-w-0 items-center gap-3 py-1 text-left text-base font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 onClick={() =>
                   setCompanyManagementStoreId((storeId) =>
                     storeId === selected.id ? null : selected.id,

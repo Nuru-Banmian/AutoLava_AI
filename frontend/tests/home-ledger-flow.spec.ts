@@ -124,13 +124,71 @@ async function assertNoOverflow(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 
+test("monthly reminders count visible companies, preserve earlier ignores and report partial writes", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-07-17T12:00:00Z") });
+  await mockHomeLedger(page);
+  await page.route("**/api/stores/accessible", route => route.fulfill({ json: [
+    { id: 1, name: "门店", timezone: "Europe/Rome", is_active: true, company_settlement_enabled: true },
+  ] }));
+  function invoice(id: number, month: string, ignored = false) {
+    return { kind: "invoice", key: "invoice:" + id, company: "隐藏公司", invoice_id: id, date: month + "-01", amount: 410, ignored };
+  }
+  const invoices = [invoice(1, "2025-06"), invoice(2, "2026-06"), invoice(3, "2026-06"), invoice(4, "2026-06"), invoice(5, "2026-06", true)];
+  let fail = true;
+  await page.route("**/api/dashboard/1/reminders", async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: invoices });
+    const { key, ignored } = route.request().postDataJSON();
+    if (fail && key === "invoice:3") return route.fulfill({ status: 409, json: { detail: "提醒已变化" } });
+    invoices.find(item => item.key === key)!.ignored = ignored;
+    return route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/settlements/1/months/2026-06", route => route.fulfill({ json: {
+    records: [2, 3, 4, 5, 6, 7].map(id => ({
+      id, company_id: id === 3 ? 2 : id, company_name: id === 3 ? "旧名称" : "隐藏公司",
+      status: id === 6 ? "confirmed" : "pending",
+    })),
+  } }));
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "需要关注" });
+  await expect(panel.getByRole("listitem")).toHaveCount(2);
+  await expect(panel.getByText("2 项")).toBeVisible();
+  await expect(panel.getByRole("link", { name: /2025年6月.*1 家公司待结算/ })).toHaveAttribute("href", "/settlements?month=2025-06&store=1");
+  const group = panel.getByRole("link", { name: /2026年6月.*2 家公司待结算/ });
+  await expect(group).toHaveAttribute("href", "/settlements?month=2026-06&store=1");
+  await expect(panel).not.toContainText(/隐藏公司|旧名称|€|#/);
+  const ignore = panel.getByRole("button", { name: /忽略2026年6月/ });
+  await ignore.click();
+  await expect(page.getByText(/部分操作未完成/)).toBeVisible();
+  expect(invoices.filter(item => item.ignored).map(item => item.invoice_id)).toEqual([2, 5]);
+  await page.getByRole("button", { name: "撤销" }).click();
+  await expect.poll(() => invoices[1].ignored).toBe(false);
+  fail = false;
+  await ignore.click();
+  await expect(panel.getByRole("listitem")).toHaveCount(1);
+  invoices.push(invoice(7, "2026-06"));
+  await page.getByRole("button", { name: "刷新工作台" }).click();
+  await expect(panel.getByRole("link", { name: /2026年6月.*1 家公司待结算/ })).toBeVisible();
+  await page.getByRole("button", { name: "撤销" }).click();
+  await expect(panel.getByRole("link", { name: /2026年6月.*3 家公司待结算/ })).toBeVisible();
+  expect(invoices.filter(item => item.ignored).map(item => item.invoice_id)).toEqual([5]);
+  await expect(page.getByRole("button", { name: "已忽略提醒" })).toHaveCount(0);
+  await ignore.click();
+  await panel.getByRole("button", { name: /忽略2025年6月/ }).click();
+  await expect(panel).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("slider", { name: "查看每日台账营业额" })).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /已忽略提醒|撤销/ })).toHaveCount(0);
+});
+
 test("workbench keeps circular markers and readable labels next to long reminders and at full width", async ({ page }) => {
   await page.clock.install({ time: new Date(`${today}T12:00:00Z`) });
   await page.setViewportSize({ width: 1024, height: 768 });
   await mockHomeLedger(page);
   const company = "测试分公司名称".repeat(8);
   const invoices = Array.from({ length: 18 }, (_, i) => ({
-    kind: "invoice", key: `invoice:${i}`, company, invoice_id: i + 1, date: "2026-07-01", amount: 410, ignored: false,
+    kind: "invoice", key: `invoice:${i}`, company, invoice_id: i + 1,
+    date: new Date(Date.UTC(2025, i, 1)).toISOString().slice(0, 10), amount: 410, ignored: false,
   }));
   await page.route("**/api/stores/accessible", route => route.fulfill({ json: [
     { id: 1, name: "测试门店名称".repeat(8), timezone: "Europe/Rome", is_active: true, company_settlement_enabled: true },

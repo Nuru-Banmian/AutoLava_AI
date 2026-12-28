@@ -23,13 +23,11 @@
 }
 .wb-row { justify-content: space-between; }
 .wb-header > div { gap: 14px; }
-.wb-header > div:last-child { gap: 6px; }
 .wb-header button {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px; color: var(--wb-sub); border-radius: 9px; font-size: 13px; min-height: 38px; min-width: 38px;
 }
 .wb-header button:hover, .wb-skip:hover { color: var(--wb-blue); background: var(--wb-soft); }
-.wb-header b { background: var(--wb-blue); color: white; border-radius: 20px; padding: 0 6px; font-size: 11px; }
 .wb-box { border: 1px solid var(--wb-line); background: white; border-radius: 16px; padding: clamp(14px, 2cqw, 22px); }
 .wb-hero { display: grid; grid-template-columns: 1.35fr 1fr 1fr; align-items: center; padding: 0; overflow: hidden; }
 .wb-hero section { display: grid; align-content: center; justify-items: start; gap: 9px; padding: 18px clamp(16px, 2.5cqw, 30px); }
@@ -61,7 +59,6 @@
 }
 .wb-task-link:hover b { color: var(--wb-blue); }
 .wb-task-link b { font-weight: 600; }
-.wb-attention .wb-company { display: inline-block; max-width: 100%; vertical-align: bottom; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wb-task-link small { display: block; margin-top: 2px; font-size: 12px; }
 .wb-task-link > svg { color: #8090a2; margin-left: auto; }
 .wb-symbol { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #fff3e3; color: #a45c12; }
@@ -112,8 +109,6 @@
   .wb-hero section:first-child { grid-column: 1 / -1; align-items: center; grid-template-columns: 1fr auto; }
   .wb-primary { grid-column: 2; grid-row: 1 / 3; min-height: 44px; padding: 10px 13px; }
   .wb-header > div:first-child { display: grid; gap: 2px; }
-  .wb-header > div:last-child { gap: 0; }
-  .wb-header .wb-manage span { font-size: 12px; }
   .wb-graph { min-height: 184px; }
 }
 @container bench (max-width: 454px) {
@@ -125,7 +120,6 @@
   .wb-hero section:not(:first-child) small { font-size: 12px; }
 }
 @container bench (max-width: 337px) {
-  .wb-header .wb-manage span { display: none; }
   .wb-hero section:first-child { grid-template-columns: 1fr; justify-items: stretch; }
   .wb-primary { grid-area: auto; }
   .wb-hero section { padding: 12px; }

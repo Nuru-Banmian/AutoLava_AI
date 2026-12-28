@@ -579,6 +579,26 @@ test("390px: a valid missing-date link opens its second page and invalid links n
   }
 });
 
+test("desktop date and weekday fit together without touching the status column", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-28T12:00:00Z") });
+  await mockEditableBusinessRecords(page);
+  await page.goto("/database?date=2026-12-28");
+  const dates = page.locator("tr[data-record-date] td:first-child");
+  await expect(page.locator('tr[data-record-date="2026-12-28"] td:first-child')).toHaveText("2026年12月28日 星期一");
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(dates.first()).toBeVisible();
+    expect(await dates.evaluateAll(cells => cells.every(cell => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const status = document.createRange();
+      status.selectNodeContents(cell.nextElementSibling!);
+      const gap = status.getBoundingClientRect().left - range.getBoundingClientRect().right;
+      return range.getClientRects().length === 1 && gap >= 40 && cell.getBoundingClientRect().height >= 38;
+    }))).toBe(true);
+  }
+});
+
 for (const width of [1024, 1280]) {
   test(`${width}px: a date detail link switches to analysis without leaving records visible`, async ({ page }) => {
     await page.clock.install({ time: new Date("2026-07-17T12:00:00Z") });

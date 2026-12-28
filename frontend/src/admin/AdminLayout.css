@@ -1,0 +1,118 @@
+.admin-page .admin-card {
+  container-type: inline-size;
+  padding: 12px;
+}
+.admin-card > * + * { margin-top: 10px; }
+.admin-store-body { container: admin-stores / inline-size; }
+.admin-store-cards { display: grid; align-items: start; gap: 12px; }
+@container admin-stores (min-width: 750px) {
+  .admin-store-cards { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+}
+
+.income-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 72px 88px 48px;
+  align-items: center;
+  column-gap: 4px;
+}
+.income-columns > input { padding-inline: 8px; }
+.income-labels {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  text-align: center;
+  padding-block: 2px;
+}
+.income-labels > :first-child { text-align: left; padding-left: 8px; }
+.income-labels + ol { margin-top: 0; }
+@container (max-width: 315px) {
+  .income-columns { grid-template-columns: minmax(0, 1fr) 62px 80px 42px; column-gap: 2px; }
+  .income-labels { font-size: 12px; }
+  .income-columns > input { padding-inline: 5px; }
+}
+
+.admin-store-details { display: grid; gap: 12px; }
+.admin-store-form { grid-template-columns: minmax(0, 1fr) auto; }
+.admin-store-form > div { grid-column: 1 / -1; }
+@container (min-width: 475px) {
+  .admin-store-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; }
+  .admin-store-form > div { grid-column: auto; }
+}
+.admin-user-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 12px;
+}
+.admin-user-form > :where(fieldset, [role="alert"], [data-testid="user-editor-actions"]) { grid-column: 1 / -1; }
+.admin-checks { display: grid; gap: 4px 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+.admin-checks legend { margin-bottom: 4px; }
+.admin-checks p { grid-column: 1 / -1; }
+@container (max-width: 460px) {
+  .admin-user-form > p, .admin-user-form > div:has(#user-password, #user-manager) { grid-column: 1 / -1; }
+}
+@container (min-width: 690px) {
+  .admin-user-form > fieldset:has(+ fieldset), .admin-user-form > fieldset + fieldset {
+    grid-column: auto;
+    align-self: start;
+  }
+}
+.admin-status > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 8px;
+  padding-block: 7px;
+  border-top: 1px solid var(--border);
+}
+.admin-status dd { min-width: 0; }
+.admin-page .admin-backup { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.admin-backup > div { flex: 1 1 22rem; }
+.admin-backup > * + * { margin-top: 0; }
+.admin-backup > [role="alert"] { flex-basis: 100%; }
+
+@media (min-width: 768px) {
+  .admin-page .admin-card { padding: 16px; }
+}
+@media (min-width: 768px) and (pointer: fine) {
+  .admin-page :is(button, label.flex) { min-height: 36px; }
+  .admin-page button { padding-block: 6px; }
+  .admin-page :is(input:not([type="checkbox"]), select) { min-height: 36px; height: 36px; padding-block: 5px; font-size: 14px; }
+  .admin-page .income-columns { grid-template-columns: minmax(0, 1fr) 78px 76px 48px; }
+}
+
+@media (min-width: 1024px) {
+  .admin-page :is(.admin-card, .admin-directory) {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--card);
+    box-shadow: none;
+  }
+  .admin-page :is(button, select, input:not([type="checkbox"])) { border-radius: 8px; }
+  .admin-page [role="tablist"] { border-radius: 12px; box-shadow: none; }
+  .admin-directory [role="toolbar"] { padding: 8px 12px; }
+  .admin-directory [role="toolbar"] button { padding-inline: 10px; }
+  .admin-directory aside { overflow: hidden; border-radius: 0 0 12px 12px; }
+  .admin-page .admin-directory aside button { border-radius: 0; padding-block: 10px; }
+  .admin-directory [role="toolbar"], .admin-card:not(.admin-backup) > :first-child {
+    display: flex;
+    min-height: 54px;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .admin-card:not(.admin-backup) > :first-child {
+    margin: -16px -16px 14px;
+    padding: 8px 16px;
+  }
+  .admin-status > div:nth-child(-n+2) { border-top: 0; padding-top: 0; }
+  .admin-store-details > section + section[aria-labelledby] { border-top: 0; padding-top: 0; }
+  .admin-store-form > button { justify-self: end; }
+  .admin-checks {
+    background: var(--muted);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    padding: 8px 12px;
+    border-radius: 8px;
+  }
+  .admin-checks legend { float: left; grid-column: 1 / -1; font-weight: 600; }
+  .income-labels { background: var(--muted); border-radius: 6px; padding-block: 6px; }
+  .income-columns > input:not(:focus):not(:hover) { border-color: var(--muted); border-radius: 6px; }
+}

@@ -235,6 +235,9 @@ test("1280x900 monthly workbench keeps summaries and record columns aligned", as
   await expect(columnHeader).toBeVisible();
   const rows = recordsRegion.getByRole("listitem");
   await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(52);
+  }
   for (const columnIndex of [0, 1, 2, 3]) {
     const headerBox = await columnHeader.locator(":scope > *").nth(columnIndex).boundingBox();
     const rowBoxes = await rows.locator(`:scope > :nth-child(${columnIndex + 1})`).evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().toJSON()));
@@ -371,13 +374,24 @@ test("390x844 record and company actions stay compact and keyboard-operable", as
   await expectNoHorizontalOverflow(page);
 });
 
+test("768px workbench leaves readable space for company names beside the sidebar", async ({ page }) => {
+  await openSettlementWorkbench(page, 768, 900);
+  const rows = page.getByRole("region", { name: "开票记录列表" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  for (const row of await rows.all()) {
+    expect((await row.locator(":scope > div").first().boundingBox())!.width).toBeGreaterThan(140);
+  }
+  await expectNoHorizontalOverflow(page);
+});
+
 test("320px workbench wraps summaries and controls without horizontal overflow", async ({ page }) => {
   await openSettlementWorkbench(page, 320, 844);
 
   const summaryValues = page.getByRole("region", { name: "月度汇总" }).locator("dd");
   await expect(summaryValues).toHaveCount(4);
   const summaryBoxes = await summaryValues.evaluateAll((nodes) => nodes.map((node) => node.parentElement!.getBoundingClientRect().toJSON()));
-  expect(new Set(summaryBoxes.map((box) => Math.round(box.y))).size).toBe(4);
+  expect(new Set(summaryBoxes.map((box) => Math.round(box.y))).size).toBe(2);
+  expect(new Set(summaryBoxes.map((box) => Math.round(box.x))).size).toBe(2);
 
   const monthNavigationBox = await page.getByRole("group", { name: "月份导航" }).boundingBox();
   expect(monthNavigationBox).not.toBeNull();

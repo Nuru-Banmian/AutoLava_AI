@@ -138,10 +138,10 @@ export function UserEditor({
     .map((id) => stores.find((store) => store.id === id) ?? id)
     .filter((storeOrId) => typeof storeOrId === "number" || !storeOrId.is_active);
 
-  return <section className="min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm [overflow-wrap:anywhere] sm:p-5">
-    <h2 className="text-lg font-semibold">{mode === "create" ? "新建用户" : `编辑 ${user?.username ?? ""}`}</h2>
-    <form className="mt-4 space-y-4" onSubmit={submit}>
-      {mode === "create" ? <div className="space-y-2">
+  return <section className="admin-card min-w-0 rounded-xl border border-border bg-card shadow-sm [overflow-wrap:anywhere]">
+    <h2 className="text-base font-semibold">{mode === "create" ? "新建用户" : `编辑 ${user?.username ?? ""}`}</h2>
+    <form className="admin-user-form" onSubmit={submit}>
+      {mode === "create" ? <div className="min-w-0 space-y-1">
         <label className="block text-sm font-medium" htmlFor="user-username">用户名</label>
         <Input
           disabled={pending}
@@ -151,9 +151,9 @@ export function UserEditor({
           required
           value={draft.username}
         />
-      </div> : <p className="text-sm leading-6 text-muted-foreground">用户名：{draft.username}</p>}
+      </div> : null}
 
-      <div className="space-y-2">
+      <div className="min-w-0 space-y-1">
         <label className="block text-sm font-medium" htmlFor="user-role">角色</label>
         <select
           className="h-11 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
@@ -167,7 +167,7 @@ export function UserEditor({
         </select>
       </div>
 
-      {mode === "edit" && <label className="flex min-h-11 cursor-pointer items-center gap-3 py-2 text-sm font-medium">
+      {mode === "edit" && <label className="flex min-h-11 cursor-pointer items-center gap-2 self-end text-sm font-medium">
         <input
           className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           checked={draft.is_active}
@@ -178,21 +178,9 @@ export function UserEditor({
         账号启用
       </label>}
 
-      {draft.role === "user" && canManageEditors && <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">可编辑此员工的管理员</legend>
-        <p className="text-sm text-muted-foreground">主管理员、创建者和所属管理员可编辑；仅主管理员和创建者能调整此名单。</p>
-        {editorOptions.map((editor) => <label key={editor.id} className="flex min-h-11 items-center gap-3 text-sm">
-          <input type="checkbox" disabled={pending} checked={(draft.editor_ids ?? []).includes(editor.id)}
-            onChange={(event) => update((current) => ({ ...current, editor_ids: event.target.checked
-              ? [...(current.editor_ids ?? []), editor.id].sort((a, b) => a - b)
-              : (current.editor_ids ?? []).filter((id) => id !== editor.id) }))} />
-          {editor.username}
-        </label>)}
-      </fieldset>}
-
-      {draft.role === "user" && (isOwner ? <div className="space-y-2">
+      {draft.role === "user" && (isOwner ? <div className="min-w-0 space-y-1">
         <label className="block text-sm font-medium" htmlFor="user-manager">管理归属</label>
-        <select id="user-manager" required className="h-11 w-full rounded-lg border border-input bg-card px-3" disabled={pending}
+        <select id="user-manager" required className="h-11 w-full min-w-0 rounded-lg border border-input bg-card px-3" disabled={pending}
           value={draft.manager_id ?? ""} onChange={(event) => update((current) => ({
             ...current, manager_id: event.target.value ? Number(event.target.value) : null,
             store_ids: current.store_ids.filter((id) => !event.target.value || managers.find((manager) => manager.id === Number(event.target.value))?.store_ids.includes(id)),
@@ -200,11 +188,37 @@ export function UserEditor({
           <option value="" disabled>请选择所属管理员</option>
           {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.username}</option>)}
         </select>
-      </div> : <p className="text-sm text-muted-foreground">管理归属：{user?.manager_id ?? "当前从管理员"}</p>)}
+      </div> : <p className="self-end text-sm leading-9 text-muted-foreground lg:rounded-lg lg:bg-muted/60 lg:px-3">管理归属：{user?.manager_id ?? "当前从管理员"}</p>)}
 
-      <fieldset className="min-w-0 space-y-2">
+      <div className="min-w-0 space-y-1">
+        <label className="block text-sm font-medium" htmlFor="user-password">{mode === "create" ? "初始密码" : "重置密码（可选）"}</label>
+        <Input
+          disabled={pending}
+          id="user-password"
+          minLength={8}
+          onChange={(event) => update((current) => ({ ...current, password: event.target.value }))}
+          placeholder={mode === "edit" ? "留空则不修改" : undefined}
+          required={mode === "create"}
+          type="password"
+          value={draft.password}
+        />
+      </div>
+
+      {draft.role === "user" && canManageEditors && <fieldset className="admin-checks min-w-0">
+        <legend className="text-sm font-medium">可编辑此员工的管理员</legend>
+        <p className="text-sm text-muted-foreground">主管理员、创建者和所属管理员可编辑；仅主管理员和创建者能调整此名单。</p>
+        {editorOptions.map((editor) => <label key={editor.id} className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-sm">
+          <input className="size-4 shrink-0 accent-primary" type="checkbox" disabled={pending} checked={(draft.editor_ids ?? []).includes(editor.id)}
+            onChange={(event) => update((current) => ({ ...current, editor_ids: event.target.checked
+              ? [...(current.editor_ids ?? []), editor.id].sort((a, b) => a - b)
+              : (current.editor_ids ?? []).filter((id) => id !== editor.id) }))} />
+          {editor.username}
+        </label>)}
+      </fieldset>}
+
+      <fieldset className="admin-checks min-w-0">
         <legend className="text-sm font-medium">可访问门店</legend>
-        {stores.filter((store) => (store.is_active || draft.role === "admin") && (!isOwner || draft.role === "admin" || draft.manager_id == null || managers.find((manager) => manager.id === draft.manager_id)?.store_ids.includes(store.id))).map((store) => <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm" key={store.id}>
+        {stores.filter((store) => (store.is_active || draft.role === "admin") && (!isOwner || draft.role === "admin" || draft.manager_id == null || managers.find((manager) => manager.id === draft.manager_id)?.store_ids.includes(store.id))).map((store) => <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg bg-muted/50 px-2 py-1 text-sm" key={store.id}>
           <input
             className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             checked={draft.store_ids.includes(store.id)}
@@ -219,7 +233,7 @@ export function UserEditor({
           const label = typeof storeOrId === "number"
             ? `未知门店 #${storeOrId}（不可用）`
             : `${storeOrId.name}（已停用，不可用）`;
-          return <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm text-muted-foreground" key={id}>
+          return <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-border px-2 py-1 text-sm text-muted-foreground" key={id}>
             <input
               className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               checked={draft.store_ids.includes(id)}
@@ -234,25 +248,11 @@ export function UserEditor({
           && <p className="text-sm text-muted-foreground">暂无可用门店</p>}
       </fieldset>
 
-      <div className="space-y-2">
-        <label className="block text-sm font-medium" htmlFor="user-password">{mode === "create" ? "初始密码" : "重置密码（可选）"}</label>
-        <Input
-          disabled={pending}
-          id="user-password"
-          minLength={8}
-          onChange={(event) => update((current) => ({ ...current, password: event.target.value }))}
-          placeholder={mode === "edit" ? "留空则不修改" : undefined}
-          required={mode === "create"}
-          type="password"
-          value={draft.password}
-        />
-      </div>
-
       {error && <p className="text-sm leading-6 text-destructive" role="alert">
         {error instanceof ApiError ? error.detail : "请求失败"}
       </p>}
 
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-4" data-testid="user-editor-actions">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3" data-testid="user-editor-actions">
         {mode === "edit" && onDelete && <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button disabled={pending} type="button" variant="destructive">永久删除</Button>

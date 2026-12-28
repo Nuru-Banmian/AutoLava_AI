@@ -198,13 +198,13 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
     }
   }
 
-  return <section className="min-w-0 space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm [overflow-wrap:anywhere] sm:p-5" aria-labelledby="store-details-title">
-    <h2 id="store-details-title" className="text-lg font-semibold">{title}</h2>
+  return <section className="admin-card min-w-0 rounded-xl border border-border bg-card shadow-sm [overflow-wrap:anywhere]" aria-labelledby="store-details-title">
+    <h2 id="store-details-title" className="text-base font-semibold">{title}</h2>
     <ErrorMessage deletion={errorOperation === "delete"} error={error} />
-    <fieldset className="min-w-0 space-y-4" disabled={pending}>
-      <form className="grid min-w-0 gap-4 sm:grid-cols-2 sm:items-end" onSubmit={(event) => void save(event)}>
-        <div className="min-w-0 space-y-2">
-          <label className="block text-sm font-medium leading-6" htmlFor={`store-name-${mode}-${store?.id ?? "new"}`}>{mode === "edit" ? `门店名称 ${store?.name ?? ""}` : "门店名称"}</label>
+    <fieldset className="admin-store-details min-w-0" disabled={pending}>
+      <form className="admin-store-form grid min-w-0 items-end gap-2" onSubmit={(event) => void save(event)}>
+        <div className="min-w-0 space-y-1">
+          <label className="block text-sm font-medium leading-6" htmlFor={`store-name-${mode}-${store?.id ?? "new"}`}>门店名称{mode === "edit" && <span className="sr-only"> {store?.name}</span>}</label>
           <Input
             id={`store-name-${mode}-${store?.id ?? "new"}`}
             required
@@ -213,14 +213,14 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
           />
         </div>
         {mode === "edit" ? <>
-          <div className="min-w-0 space-y-2">
+          <div className="min-w-0 space-y-1">
             <p className="text-sm font-medium">位置摘要</p>
             <p className="text-sm leading-6 text-muted-foreground">{location?.label ?? store?.address}</p>
           </div>
           <StoreLocationPicker buttonLabel="修改位置" onConfirm={setLocation} value={location} />
           <Button aria-busy={pending || undefined} disabled={!canSave} type="submit">保存</Button>
         </> : <>
-          <div className="min-w-0 space-y-2">
+          <div className="min-w-0 space-y-1">
             <p className="text-sm font-medium">门店位置</p>
             <StoreLocationPicker onConfirm={setLocation} value={location} />
             {location && <p className="text-sm leading-6 text-muted-foreground">{location.label}</p>}
@@ -228,9 +228,9 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
           <Button className="self-end" disabled={!canSave} type="submit">{pending ? "添加中…" : "添加门店"}</Button>
         </>}
       </form>
-      {mode === "edit" && store && <section aria-labelledby={`settlement-setting-${store.id}`} className="border-t pt-4">
-        <h3 id={`settlement-setting-${store.id}`} className="font-medium">公司结算</h3>
-        <label className="mt-2 flex min-h-11 cursor-pointer items-start gap-3 py-2">
+      {mode === "edit" && store && <section aria-labelledby={`settlement-setting-${store.id}`} className="border-t pt-2 lg:pt-3">
+        <h3 id={`settlement-setting-${store.id}`} className="sr-only">公司结算</h3>
+        <label className="flex min-h-11 cursor-pointer items-start gap-2">
           <input
             checked={store.company_settlement_enabled ?? false}
             className="mt-1 size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -241,13 +241,13 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
           />
           <span className="min-w-0">
             <span className="block text-sm font-medium">为此门店启用公司结算</span>
-            <span className="mt-1 block text-sm leading-6 text-muted-foreground">关闭后保留既有历史，但不再允许新的公司结算业务操作。</span>
+            <span className="block text-[13px] leading-5 text-muted-foreground">关闭后保留历史记录，暂停公司结算操作。</span>
           </span>
         </label>
       </section>}
-      {mode === "edit" && store && <section aria-labelledby={`wash-count-setting-${store.id}`} className="border-t pt-4">
-        <h3 id={`wash-count-setting-${store.id}`} className="font-medium">记录洗车数量</h3>
-        <label className="mt-2 flex min-h-11 cursor-pointer items-start gap-3 py-2">
+      {mode === "edit" && store && <section aria-labelledby={`wash-count-setting-${store.id}`} className="border-t pt-2 lg:pt-3">
+        <h3 id={`wash-count-setting-${store.id}`} className="sr-only">记录洗车数量</h3>
+        <label className="flex min-h-11 cursor-pointer items-start gap-2">
           <input
             checked={store.wash_count_enabled ?? true}
             className="mt-1 size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -258,15 +258,15 @@ export function StoreDetailsCard({ mode, store, onDirtyChange, onSaved, onDelete
           />
           <span className="min-w-0">
             <span className="block text-sm font-medium">为此门店记录洗车数量</span>
-            <span className="mt-1 block text-sm leading-6 text-muted-foreground">关闭后保留历史洗车数量，但记账时不再录入；重新开启即可恢复使用。</span>
+            <span className="block text-[13px] leading-5 text-muted-foreground">关闭后记账时不再录入数量，历史数据保留。</span>
           </span>
         </label>
       </section>}
-      {mode === "edit" && store && <section aria-label="危险操作" className="border-t border-destructive/30 pt-4">
-        <p className="mb-3 text-sm leading-6 text-muted-foreground">有经营记录的门店只能停用；只有从未使用的误建门店才能永久删除。</p>
+      {mode === "edit" && store && <section aria-label="危险操作" className="flex flex-wrap items-center justify-between gap-2 border-t border-destructive/30 pt-3 lg:border-border">
+        <p className="min-w-0 flex-[1_1_13rem] text-[13px] leading-5 text-muted-foreground">有经营记录的门店只能停用。仅未使用的误建门店可永久删除。</p>
         <div className="flex flex-wrap gap-2">
           <Button aria-label={`${store.is_active ? "停用" : "启用"}门店 ${store.name}`} type="button" variant="outline" onClick={() => void toggleActive()}>{store.is_active ? "停用" : "启用"}</Button>
-          <Button aria-label={`永久删除门店 ${store.name}`} type="button" variant="destructive" onClick={() => void remove()}>永久删除</Button>
+          <Button aria-label={`永久删除门店 ${store.name}`} type="button" variant="destructive" className="lg:border lg:border-destructive/30 lg:bg-card lg:text-destructive lg:hover:bg-destructive/10" onClick={() => void remove()}>永久删除</Button>
         </div>
       </section>}
     </fieldset>
