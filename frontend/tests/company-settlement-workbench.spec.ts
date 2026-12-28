@@ -545,6 +545,15 @@ test("an old account's delayed stores response cannot reach the next account", a
       await oldPending;
       return json([{ id: 1, name: "Old Store", timezone: "Europe/Berlin", company_settlement_enabled: true }]);
     }
+    if (path === "/api/charts/2") return json({
+      daily: [], monthly: [],
+      income_summary: { daily_ledger_revenue: 0, confirmed_settlement_income: 0, total_income: 0 },
+    });
+    // A missing record triggers a separate access check. Use recorded days
+    // so this test measures only the store fetch caused by changing accounts.
+    if (path.startsWith("/api/ledger/2/")) return json({
+      store_id: 2, date: path.split("/").at(-1), is_open: "休息", daily_revenue: 0, wash_count: 0, items: [],
+    });
     return json([]);
   });
 
@@ -557,6 +566,7 @@ test("an old account's delayed stores response cannot reach the next account", a
   const picker = page.getByTestId("desktop-store-picker");
   await expect(picker.getByRole("option", { name: "Next Store" })).toBeAttached();
   releaseOld();
+  await expect(page.getByRole("region", { name: "本月收入" })).toContainText("日常营业额");
   await expect(picker.getByRole("option", { name: "Old Store" })).toHaveCount(0);
   expect(nextAccountStoreReads).toBe(1);
 });
