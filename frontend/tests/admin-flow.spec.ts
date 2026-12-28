@@ -200,8 +200,11 @@ test("owner configures shared-store income, a user membership, and a mapped stor
   await expect(page.getByTestId("mobile-store-picker")).toHaveCount(0);
   await expect(page.getByTestId("desktop-store-picker")).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.getByRole("button", { name: "Roma Roma, Italia", exact: true }).click();
+  const directory = page.getByRole("complementary", { name: "门店列表" });
+  await directory.getByRole("button", { name: store.name, exact: true }).click();
+  await expect(directory).not.toContainText(store.address);
   const storeDetails = page.getByRole("region", { name: "门店资料" });
+  await expect(storeDetails.getByText(store.address, { exact: true })).toBeVisible();
   const incomeItems = page.getByRole("region", { name: "收入项目" });
   await expect(storeDetails.getByRole("button", { name: "保存", exact: true })).toBeVisible();
   await expect(incomeItems.getByRole("button", { name: "保存", exact: true })).toBeVisible();

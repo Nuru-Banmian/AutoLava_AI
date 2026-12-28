@@ -158,7 +158,6 @@ export function StoreWorkspace() {
                 type="button"
               >
                 <span className="block font-semibold">{store.name}</span>
-                <span className="block text-xs leading-5 text-muted-foreground">{store.address}</span>
               </button>
             </li>)}
           </ul>
