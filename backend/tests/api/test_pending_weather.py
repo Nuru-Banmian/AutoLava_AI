@@ -14,7 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.core.database import configure_sqlite, get_session, sqlite_url
+from app.core.database import SQLITE_WRITE_LOCK, configure_sqlite, get_session, sqlite_url
 from app.main import create_app
 from app.services.briefing import BriefingService
 from app.services.weather import WeatherResult
@@ -75,6 +75,13 @@ async def test_historical_weather_resumes_after_process_restart(
             try:
                 async with application_lifespan(application):
                     yield
+                    # Each simulated process shares this interpreter. Drain an in-flight
+                    # SQLite write before cancelling the worker so aiosqlite cannot
+                    # retain a writer across simulated restarts. Network waits and
+                    # the deliberately interrupted briefing still get cancelled.
+                    async with asyncio.timeout(5):
+                        async with SQLITE_WRITE_LOCK:
+                            await application.state.pending_weather_refresh.stop()
             finally:
                 # A simulated process restart must also close its pooled connections.
                 await engine.dispose()
