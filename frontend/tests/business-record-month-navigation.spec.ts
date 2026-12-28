@@ -25,7 +25,12 @@ async function wheelToControl(page: Page, control: Locator) {
     let previousY: number | undefined;
     let stableReadings = 0;
     await expect.poll(async () => {
-      const y = (await control.boundingBox())!.y;
+      const y = (await control.boundingBox())?.y;
+      if (y === undefined) {
+        previousY = undefined;
+        stableReadings = 0;
+        return 0;
+      }
       stableReadings = y === previousY ? stableReadings + 1 : 0;
       previousY = y;
       return stableReadings;
