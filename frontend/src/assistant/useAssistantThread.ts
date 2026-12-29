@@ -2,7 +2,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, ApiError, friendlyApiError } from "@/api/client";
-import { currentSessionScope } from "@/auth/sessionScope";
+import type { AuthenticatedUser } from "@/api/types";
+import { assertSessionScope, currentSessionScope, StaleSessionError } from "@/auth/sessionScope";
 import { invalidateUserData } from "@/lib/user-api";
 import type { Question, Thread, UpdateCard } from "./types";
 
@@ -13,11 +14,36 @@ function lostAccess(error: unknown) {
   return error instanceof ApiError && [401, 403, 404].includes(error.status);
 }
 
-async function readWindow(base: string, count: number, signal: AbortSignal) {
+function checkOwner(expected: number, actual: number, scope: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  assertSessionScope(scope);
+  if (actual !== expected) {
+    window.dispatchEvent(new Event("autolava:session-revoked"));
+    throw new StaleSessionError();
+  }
+}
+
+async function requestThread(path: string, ownerId: number, signal: AbortSignal, body?: object) {
+  const scope = currentSessionScope();
+  const init = body ? { method: "POST", body: JSON.stringify(body), signal } : { signal };
+  const view = await api<Thread>(path, init);
+  checkOwner(ownerId, view.owner_id, scope, signal);
+  return view;
+}
+
+// Cookies are shared by tabs. Check the login before sending any draft text.
+// A change after this check is also rejected by the server's owner-bound epoch.
+async function checkLogin(ownerId: number, signal: AbortSignal) {
+  const scope = currentSessionScope();
+  const user = await api<AuthenticatedUser>("/auth/me", { signal, cache: "no-store" });
+  checkOwner(ownerId, user.id, scope, signal);
+}
+
+async function readWindow(base: string, ownerId: number, count: number, signal: AbortSignal) {
   const page = (size: number, before?: string) => {
     const params = new URLSearchParams({ limit: String(Math.min(BATCH, size)) });
     if (before) params.set("before", before);
-    return api<Thread>(base + "?" + params, { signal });
+    return requestThread(base + "?" + params, ownerId, signal);
   };
   const thread = await page(count);
   while (thread.has_more && thread.messages.length && thread.messages.length < count) {
@@ -31,7 +57,7 @@ async function readWindow(base: string, count: number, signal: AbortSignal) {
 }
 
 // This state is private to one mounted account/store. No chat text goes into the shared query cache.
-export function useAssistantThread(storeId: number, initialCount = PAGE) {
+export function useAssistantThread(storeId: number, ownerId: number, initialCount = PAGE) {
   const client = useQueryClient();
   const base = "/assistant/" + storeId;
   const scope = currentSessionScope();
@@ -40,7 +66,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
   const latest = useRef<Thread | null>(null);
   const reading = useRef<AbortController | null>(null);
   const writing = useRef<AbortController | null>(null);
-  const sending = useRef<{ id: string; controller: AbortController } | null>(null);
+  const sending = useRef<{ id: string; controller: AbortController; posted: boolean } | null>(null);
   const [thread, setThread] = useState<Thread | null>(null);
   const [contextReset, setContextReset] = useState(false);
   const [busy, setBusy] = useState("");
@@ -85,7 +111,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
     const size = count.current + (older ? PAGE : 0);
     if (older) setLoadingMore(true);
     try {
-      const next = await readWindow(base, size, AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]));
+      const next = await readWindow(base, ownerId, size, AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]));
       if (controller.signal.aborted || scope !== currentSessionScope()) return;
       count.current = size;
       accept(next);
@@ -99,7 +125,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
         if (live.current) setLoadingMore(false);
       }
     }
-  }, [accept, base, scope]);
+  }, [accept, base, ownerId, scope]);
 
   useEffect(() => {
     live.current = true;
@@ -141,14 +167,16 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
       || scope !== currentSessionScope() || syncError) return;
     interruptRead();
     const controller = new AbortController();
-    sending.current = { id: question.request_id, controller };
+    const pending = { id: question.request_id, controller, posted: false };
+    sending.current = pending;
     setSendingId(question.request_id);
     setError("");
     try {
-      const response = await api<Thread>(base + "/messages", {
-        method: "POST", body: JSON.stringify({ ...question, epoch: original.epoch }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(110_000)]),
-      });
+      await checkLogin(ownerId, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]));
+      if (controller.signal.aborted || scope !== currentSessionScope()) return;
+      pending.posted = true;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(110_000)]);
+      const response = await requestThread(base + "/messages", ownerId, signal, { ...question, epoch: original.epoch });
       if (controller.signal.aborted || scope !== currentSessionScope() || writing.current) return;
       interruptRead();
       // A long-running answer may arrive after a newer poll, a card decision, stop or clear.
@@ -157,7 +185,9 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
     } catch (cause) {
       if (controller.signal.aborted || scope !== currentSessionScope()) return;
       if (lostAccess(cause)) accept(null);
-      setError(friendlyApiError(cause, "发送结果待核实。若问题仍在输入框中，可用原内容重试。"));
+      setError(friendlyApiError(cause, pending.posted
+        ? "发送结果待核实。若问题仍在输入框中，可用原内容重试。"
+        : "无法核对登录状态，提问还未发送。"));
       interruptRead();
       await refresh();
     } finally {
@@ -178,10 +208,10 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
     setError("");
     let reread = false;
     try {
-      const response = await api<Thread>(base + path, {
-        method: "POST", body: JSON.stringify({ epoch: original.epoch, ...data }),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]),
-      });
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
+      if (path.startsWith("/cards/")) await checkLogin(ownerId, signal);
+      if (controller.signal.aborted || scope !== currentSessionScope()) return;
+      const response = await requestThread(base + path, ownerId, signal, { epoch: original.epoch, ...data });
       if (controller.signal.aborted || scope !== currentSessionScope()) return;
       if (path === "/clear" || !response.has_more || count.current === PAGE) accept(response);
       else reread = true;
@@ -198,6 +228,18 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
     }
   }
 
+  async function stop(id: string) {
+    const pending = sending.current;
+    if (pending?.id === id && !pending.posted) {
+      pending.controller.abort();
+      sending.current = null;
+      setSendingId("");
+      setError("已停止本次回答，提问尚未发送。");
+      return;
+    }
+    await change("/stop", { request_id: id });
+  }
+
   const updateCard: UpdateCard = (card, command, fields) =>
     change("/cards/" + encodeURIComponent(card.id), { version: card.version, command, fields });
   return {
@@ -205,7 +247,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
     dismiss: () => setError(""),
     refresh: () => refresh(),
     loadMore: () => refresh(true),
-    stop: (id: string) => change("/stop", { request_id: id }),
+    stop,
     clear: () => change("/clear"),
     forget: (id: string) => change("/memories/" + encodeURIComponent(id) + "/remove"),
   };

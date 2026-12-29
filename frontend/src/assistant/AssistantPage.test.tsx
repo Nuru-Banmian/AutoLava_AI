@@ -5,6 +5,8 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { Application } from "@/App";
+import { accountChangeKey } from "@/auth/AuthProvider";
+import { currentSessionScope } from "@/auth/sessionScope";
 import { analysisRange } from "@/lib/business-record-ranges";
 import { storeLocalToday } from "@/lib/user-api";
 import { createAppRouter } from "@/router";
@@ -237,6 +239,7 @@ it("stops a request immediately before the first progress poll", async () => {
   fireEvent.change(box, { target: { value: "马上停" } });
   click("发送");
   expect(button("停止")).toBeEnabled();
+  await waitFor(() => expect(requested).toBeTruthy());
   click("停止");
   await screen.findByText("其余核对未完成");
   expect(stopped).toBeTruthy();
@@ -244,6 +247,24 @@ it("stops a request immediately before the first progress poll", async () => {
   await act(async () => { resolve(); await gate; });
   expect(screen.queryByText("迟来的草稿")).toBeNull();
   expect(screen.queryByText("确认保存")).toBeNull();
+});
+
+it("stops locally during the login check before any text leaves the tab", async () => {
+  open();
+  const box = await textBox();
+  let resolve!: () => void;
+  const gate = new Promise<void>(done => { resolve = done; });
+  server.use(http.get("/api/auth/me", async () => {
+    await gate;
+    return HttpResponse.json({ id: 10, role: "admin", username: "测试", is_owner: false });
+  }));
+  fireEvent.change(box, { target: { value: "先等等" } });
+  click("发送");
+  click("停止");
+  await screen.findByText(/提问尚未发送/);
+  await act(async () => { resolve(); await gate; });
+  expect(sent).toEqual([]);
+  expect(box).toHaveValue("先等等");
 });
 
 it("clears pending tasks across devices while retaining reviewed memories until separately removed", async () => {
@@ -304,7 +325,7 @@ it("edits just the changed field, requires the revised version and never treats 
     return HttpResponse.json(thread);
   }));
   const { client } = open();
-  const affected = [["dashboard", 1], ["charts", 1], ["ledger", "record", 1], ["database", "records", 1], ["settlement-month", 0, 1]];
+  const affected = [["dashboard", 1], ["charts", 1], ["ledger", "record", 1], ["database", "records", 1], ["settlement-month", currentSessionScope(), 1]];
   affected.forEach(key => client.setQueryData(key, {}));
   client.setQueryData(["charts", 2], {});
   await textBox();
@@ -631,4 +652,49 @@ it("disables only the assistant when no model is available", async () => {
   expect(button("发送")).toBeDisabled();
   expect(screen.getByRole("link", { name: "营业记录" })).toHaveAttribute("href", "/database");
   expect(sent).toEqual([]);
+});
+
+it("clears the old account's chat, card and input immediately on a cross-tab login or logout", async () => {
+  thread = history(message({ text: "旧账号的私密历史", cards: [draft()] }));
+  const { router } = open();
+  const box = await textBox();
+  fireEvent.change(box, { target: { value: "旧账号的草稿" } });
+  fireEvent(window, new StorageEvent("storage", { key: accountChangeKey, newValue: "10" }));
+  expect(box).toHaveValue("旧账号的草稿");
+  fireEvent(window, new StorageEvent("storage", { key: accountChangeKey, newValue: "11" }));
+  await screen.findByLabelText("用户名", {}, { timeout: 4000 });
+  expect(router.state.location.pathname).toBe("/login");
+  expect(screen.queryByText("旧账号的私密历史")).toBeNull();
+  expect(screen.queryByText("补记 2026-11-12")).toBeNull();
+  expect(screen.queryByDisplayValue("旧账号的草稿")).toBeNull();
+  expect(sent).toEqual([]);
+});
+
+it("rejects another administrator's same-store history even without a storage notification", async () => {
+  thread = history(message({ text: "本人历史" }));
+  open();
+  const box = await textBox();
+  fireEvent.change(box, { target: { value: "只属于原账号" } });
+  thread = {
+    ...history(message({ text: "新账号的聊天", cards: [draft()] })),
+    owner_id: 11, epoch: "another", memories: [{ id: "private", text: "他人的偏好" }],
+  };
+  resume();
+  await screen.findByLabelText("用户名", {}, { timeout: 4000 });
+  expect(screen.queryByText("本人历史")).toBeNull();
+  expect(screen.queryByText("新账号的聊天")).toBeNull();
+  expect(screen.queryByDisplayValue("只属于原账号")).toBeNull();
+  expect(sent).toEqual([]);
+});
+
+it("checks the shared login cookie before posting old text, even before the next poll", async () => {
+  open();
+  const box = await textBox();
+  fireEvent.change(box, { target: { value: "只属于原账号" } });
+  server.use(http.get("/api/auth/me", () =>
+    HttpResponse.json({ id: 11, role: "admin", username: "另一位", is_owner: false })));
+  click("发送");
+  await screen.findByLabelText("用户名", {}, { timeout: 4000 });
+  expect(sent).toEqual([]);
+  expect(screen.queryByDisplayValue("只属于原账号")).toBeNull();
 });

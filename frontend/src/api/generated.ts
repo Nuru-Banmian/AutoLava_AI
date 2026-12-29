@@ -1176,6 +1176,8 @@ export interface components {
             memories: components["schemas"]["AssistantMemoryView"][];
             /** Messages */
             messages: components["schemas"]["AssistantMessage"][];
+            /** Owner Id */
+            owner_id: number;
         };
         /** AuthenticatedUserResponse */
         AuthenticatedUserResponse: {

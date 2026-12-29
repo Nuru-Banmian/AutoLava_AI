@@ -137,6 +137,7 @@ class AssistantMemoryView(BaseModel):
 
 
 class AssistantThreadView(BaseModel):
+    owner_id: int
     epoch: str
     available: bool
     messages: list[AssistantMessage]

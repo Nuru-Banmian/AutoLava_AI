@@ -272,6 +272,7 @@ async def _thread_snapshot(
     running = await active_turn(session, thread_id)
     memories = await memories_for(session, thread_id)
     return AssistantThreadView(
+        owner_id=scope.thread.user_id,
         epoch=scope.thread.epoch,
         available=configured(),
         messages=[item for turn in page for item in _messages(turn, cards[turn.id], scope.store)],
