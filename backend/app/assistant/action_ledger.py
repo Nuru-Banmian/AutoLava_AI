@@ -243,18 +243,23 @@ def _display(key: str, values: dict, *, preview: bool = False) -> str:
     return euro(value)
 
 
-def _lines(
-    current: dict, proposed: dict, config: dict, wash: bool, missing: list[str]
-) -> list[dict]:
+def _labels(categories: dict, wash: bool) -> dict[str, str]:
     labels = {"is_open": "营业状态", "daily_revenue": "当日营业额"}
-    for key, category in _categories(config).items():
-        if key in current or key in proposed:
-            labels[key] = _category_label(category)
+    labels.update({key: _category_label(category) for key, category in categories.items()})
     if wash:
         labels["wash_count"] = "洗车数量"
     labels.update(weather="记录天气", activity="事件")
+    return labels
+
+
+def _lines(
+    current: dict, proposed: dict, config: dict, wash: bool, missing: list[str]
+) -> list[dict]:
+    categories = {
+        key: item for key, item in _categories(config).items() if key in current or key in proposed
+    }
     lines = []
-    for key, label in labels.items():
+    for key, label in _labels(categories, wash).items():
         after = _display(key, proposed, preview=True)
         if key == "wash_count" and "洗车数量" in missing:
             after = "待补充"
@@ -270,12 +275,7 @@ def _lines(
 
 def _changes(old: dict, latest: dict) -> list[dict]:
     """Show what moved since the rejected preview, separately from the new proposal."""
-    labels = {"is_open": "营业状态", "daily_revenue": "当日营业额"}
-    for key, category in (old["categories"] | latest["categories"]).items():
-        labels[key] = _category_label(category)
-    if old["wash"] and latest["wash"]:
-        labels["wash_count"] = "洗车数量"
-    labels.update(weather="记录天气", activity="事件")
+    labels = _labels(old["categories"] | latest["categories"], old["wash"] and latest["wash"])
     lines = []
     for key, label in labels.items():
         before, after = _display(key, old["current"]), _display(key, latest["current"])
