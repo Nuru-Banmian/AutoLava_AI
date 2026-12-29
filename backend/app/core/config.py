@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     bootstrap_username: str = ""
     cookie_secure: bool = False
     cors_origins: list[str] = ["http://localhost:5173"]
+    deepseek_api_key: SecretStr = SecretStr("")
+    deepseek_model: str = "deepseek-flash"
+    assistant_timeout_seconds: int = Field(default=85, ge=5, le=180)
+    assistant_max_rounds: int = Field(default=10, ge=1, le=16)
     weather_max_inflight: int = Field(default=4, ge=1, le=32)
     @property
     def baidu_backup_root(self) -> Path:
