@@ -23,7 +23,10 @@ async def complete(messages, tools, *, invoice_amount=300):
                 settlement = response["delta"]["confirmed_settlement_income"]
                 ledger = response["delta"]["daily_ledger_revenue"]
                 return Reply(
-                    text=f"看两部分的变化，**结算 {settlement:+} 欧**，台账 {ledger:+} 欧。"
+                    text=(
+                        f"看两部分的变化，**结算 {settlement:+} 欧**，台账 {ledger:+} 欧。"
+                        "\n\n> [!NOTE]\n> 这里对比的是已录入的收入。"
+                    )
                 )
             delta = response["delta"]["total_income"]
             direction = "少了" if delta < 0 else "多了"

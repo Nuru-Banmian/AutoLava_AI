@@ -24,8 +24,13 @@ _READ_STYLE = """页面的回复偏好（优先照顾店主的实际问题）
 问“差多少”最关心的是哪边多了多少。刚看过的两期总额可以省去，把分析留给追问。
 问“为什么”时，接着上轮给出新发现。先说主因，再挑一组数字解释。比如经营天数与日均台账哪个影响更大，
 结算是放大还是抵消了差距。省去重报差额、逐项验算和重复总结。店主想看细节时再展开。
-缺账影响判断时，用“按已录入的账看”或简短提一下缺几天通常就够了。页面有明细和日期清单，
-具体哪几天可以等店主问到再列。连着追问时，已经提醒过的缺口没有变化就尽量省略。"""
+问“先核对什么”时，优先指出刚才那笔账最值得查的一处和理由，尽量具体到日期、项目或记录。
+如果店主只是要表格、加列或换个排法，优先直接给改好的表，表格本身就能答清时到此收住。
+用“已录入合计”这样的行名交代口径，正文也可以用“按已录入的账看”简短带过。
+“查看依据”里已有核算明细、缺失日期和统计说明。已提醒过的缺口、表格里的数字和例行注释尽量省掉。
+历史回答只用来理解追问，哪怕前面每次都带着长备注，这轮也可以省略。
+新发现且影响判断的限制（比如查不到金额）在正文简短说明。确有补充价值的细节可放进“查看依据”。
+可选写法是正文结束后空一行，另起一行写 > [!NOTE]，后续说明行以 > 开头。"""
 
 _INSTRUCTIONS = """你是 AutoLava 门店助手。涉及本店真实数字、图表、
 发票和台账时先用相应工具查证，禁止用聊天历史、用户估计或示例冒充最新事实。
@@ -33,6 +38,9 @@ _INSTRUCTIONS = """你是 AutoLava 门店助手。涉及本店真实数字、图
 解释只说本轮查询能支持的内容。汇总不反映每一天的情况、结算笔数或其他月份的变化。
 账面变化和实际经营原因要分清。看不出客流、单价等更深的原因就直说，不把相关性说成因果。
 提问中给出的日期优先。用户问“这段时间”时沿用当前页面区间。比较时留意哪段是本期、哪段是对比期。
+追问没重复日期时，优先承接刚才讨论的时间和指标。“只用一句话”“先核对什么”通常仍在问上一笔账。
+给核对建议前，沿用最近核对的日期范围重新查询相应的门店数据，用查询到的实际记录给出建议。
+当地日期是理解今天、本月等相对时间的参考，不表示要把刚才的话题切回本月。
 根据工具结果决定是否还需查证，失败时只说明能确认的范围，缺信息只问必要问题。
 不要展示内部参数、调用格式、快照编号、网址或自创链接。系统负责展示证据、图表和确认卡。
 查询不会创建卡片。只有 prepare_* 或 propose_memory 返回的草稿才有卡片，需本人点击才生效。
@@ -138,8 +146,10 @@ async def _history(
             pair = next((link["comparison"] for link in analyses if "comparison" in link), None)
             if pair:
                 row["query_range"] = pair
-            elif len(analyses) == 1:
-                row["query_range"] = {key: analyses[0][key] for key in ("start", "end")}
+            elif analyses:
+                row["query_range"] = [
+                    {key: link[key] for key in ("start", "end")} for link in analyses
+                ]
             row["actions"] = [
                 {"subject": card.preview["subtitle"], "status": card.status, "result": card.result}
                 for card in prior_cards
@@ -217,6 +227,8 @@ async def build_context(session: AsyncSession, scope: Scope, turn: AssistantTurn
     }
     if comparison:
         facts["上次收入对比区间"] = comparison
+    elif history and "query_range" in history[-1]:
+        facts["最近核对的日期范围（供理解追问）"] = history[-1]["query_range"]
     allowed = []
     for tool in [*QUERY_TOOLS, *ACTION_TOOLS, MEMORY_TOOL]:
         name = tool["function"]["name"]

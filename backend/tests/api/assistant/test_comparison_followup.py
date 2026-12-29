@@ -103,6 +103,18 @@ async def test_no_implicit_pair_for_separate_or_ambiguous_queries(site):
     assert not no_pair["evidence"]
 
 
+async def test_advice_followup_can_see_both_periods_after_two_separate_tables(site):
+    await seed(site)
+    await site.send("本月收入", ("query_analytics", YEAR_END), "十二月")
+    tables = [("query_analytics", {**period, "display": "table"}) for period in (OCT, NOV)]
+    await site.send("把 10、11 月的收入分别做成表格", tables, "请看两月表格。")
+    advice = "先查 **11 月 12 日和 13 日** 的未统计记录。"
+    reply = await site.send("只用一句话告诉我，应该先核对什么？", PAIR, advice)
+    context = json.loads(site.model.sent[-1][0][1]["content"].split("\n", 1)[1])
+    assert context["最近核对的日期范围（供理解追问）"] == [OCT, NOV]
+    assert reply["brief_markdown"] == advice
+
+
 async def test_home_filter_on_another_device_does_not_replace_confirmed_comparison(site):
     await seed(site)
     await site.send("比较收入", PAIR, "已核对", **NOV)

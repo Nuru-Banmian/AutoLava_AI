@@ -180,6 +180,11 @@ export function Snapshot({ block }: { block: Block }) {
       </Button>}
     </figcaption>
     {chart && !table ? <SnapshotChart block={block} /> : <DataTable block={block} />}
-    {block.note && <p className="text-xs leading-relaxed text-muted-foreground">{block.note}</p>}
+    {block.note && <details className="scroll-my-3 text-xs leading-relaxed text-muted-foreground" onToggle={({ currentTarget }) => {
+      if (currentTarget.open) currentTarget.scrollIntoView({ block: "nearest" });
+    }}>
+      <summary className="w-fit cursor-pointer py-1 hover:text-primary">统计说明</summary>
+      <p>{block.note}</p>
+    </details>}
   </figure>;
 }

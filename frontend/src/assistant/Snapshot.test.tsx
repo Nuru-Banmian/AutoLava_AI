@@ -30,7 +30,9 @@ it("keeps both real zeroes, leaves two gaps and announces date, status and amoun
   expect(table.getAllByText("—")).toHaveLength(2);
   expect(table.getAllByText("€0")).toHaveLength(2);
   expect(table.getByText("未统计")).toBeInTheDocument();
-  expect(screen.getByText(trend.note!)).toBeInTheDocument();
+  expect(screen.getByText(trend.note!)).not.toBeVisible();
+  fireEvent.click(screen.getByText("统计说明"));
+  expect(screen.getByText(trend.note!)).toBeVisible();
 });
 
 it("labels grouped values and formats the snapshot independently from later income updates", () => {
