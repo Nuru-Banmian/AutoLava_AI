@@ -242,6 +242,37 @@ def _row_summary(row: dict, group: str) -> str:
     return text
 
 
+def _period_name(period: dict) -> str:
+    start, end = (date.fromisoformat(period[key]) for key in ("start", "end"))
+    if start.day == 1 and end == month_end(start):
+        return f"{start.year} 年 {start.month} 月"
+    return str(start) if start == end else f"{start} 至 {end}"
+
+
+def _explain_change(delta: dict) -> str:
+    """Attribute the observed difference to its two components, never infer its cause."""
+    daily = delta["daily_ledger_revenue"]
+    settlement = delta["confirmed_settlement_income"]
+    if daily is None:
+        return "有区间缺少已统计的台账，无法完整拆分差额。"
+    if not daily and not settlement:
+        return "台账营业额和已确认结算均持平。"
+    if daily == -settlement:
+        return "台账营业额和已确认结算的变动恰好抵消。"
+    larger, smaller = (
+        ("台账营业额", "已确认结算")
+        if abs(daily) > abs(settlement)
+        else ("已确认结算", "台账营业额")
+    )
+    direction = "降幅" if daily + settlement < 0 else "增幅"
+    if daily * settlement < 0:
+        movement = "增加" if daily + settlement < 0 else "减少"
+        return f"{smaller}{movement}，抵消了{larger}的部分{direction}。"
+    if daily == settlement:
+        return f"台账营业额和已确认结算各占{direction}的一半。"
+    return f"{direction}{'主要' if daily and settlement else '全部'}来自{larger}。"
+
+
 def _summary(period: dict, group: str) -> str:
     amount = money(period["total_income"])
     daily = money(period["daily_ledger_revenue"])
@@ -286,9 +317,15 @@ async def analytics(
         delta, rate = _compare(current, previous)
         data.update(previous=previous, delta=delta, change_percent=rate)
         change = rate["total_income"]
-        percent = "" if change is None else f"（{change:+g}%）"
+        percent = "" if change is None else f"（{change:g}%）".replace("-", "−")
+        headline = (
+            "已知金额不足，暂时无法比较总收入。"
+            if delta["total_income"] is None
+            else f"总收入差额 {money(delta['total_income'], signed=True)}{percent}。"
+        )
         parts.append(
-            f"本期较对比期总收入差额 {money(delta['total_income'], signed=True)}{percent}，"
+            f"{_period_name(current)}与{_period_name(previous)}相比，{headline}"
+            f"{_explain_change(delta)}\n"
             f"台账差额 {money(delta['daily_ledger_revenue'], signed=True)}，"
             f"已确认结算差额 {money(delta['confirmed_settlement_income'], signed=True)}。"
         )

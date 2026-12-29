@@ -117,11 +117,13 @@ async def test_comparison_reconciles_income_and_requeries_without_changing_the_o
     assert "事件不应出现在汇总" not in json.dumps(result, ensure_ascii=False)
     assert result["blocks"][0]["rows"][1][1:] == [8100, 7600, 500]
     assert "€8.100" in result["summary"] and "−€900" in result["summary"]
+    assert "降幅主要来自已确认结算" in result["summary"]
 
     first.is_open, first.daily_revenue = "营业", 520
     latest = await shop.query(**args)
     assert latest["data"]["current"]["total_income"] == 8620
     assert latest["data"]["delta"]["total_income"] == -380
+    assert "台账营业额增加，抵消了已确认结算的部分降幅" in latest["summary"]
     assert latest["data"]["current"]["unreported_dates"] == ["2024-11-13"]
     assert latest["blocks"] == []
     chart = await shop.query("show_chart", snapshot_id=data["snapshot_id"], display="bar")
