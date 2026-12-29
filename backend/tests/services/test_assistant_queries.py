@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import HTTPException
@@ -89,6 +90,8 @@ async def test_comparison_reconciles_income_and_requeries_without_changing_the_o
     data = result["data"]
     assert data["store"] == shop.store.name
     assert datetime.fromisoformat(data["as_of"]).utcoffset().total_seconds() == 0
+    local = datetime.fromisoformat(data["as_of"]).astimezone(ZoneInfo(shop.store.timezone))
+    assert f"{local:%Y-%m-%d %H:%M:%S}（门店时间）" in result["blocks"][0]["note"]
     assert data["previous"]["total_income"] == 9000
     assert data["current"]["total_income"] == 8100
     assert data["current"]["average_revenue"] == 7600

@@ -42,3 +42,19 @@ it("labels grouped values and formats the snapshot independently from later inco
   fireEvent.keyDown(slider, { key: "Home" });
   expect(slider).toHaveAttribute("aria-valuetext", "10 月，总收入 €9.000，结算 €1.200");
 });
+
+it("distinguishes adjacent calendar months and partial periods on a narrow chart", () => {
+  render(<Snapshot block={{
+    type: "bar", title: "收入对比", columns: ["区间", "总收入"], unit: "€",
+    rows: [
+      ["2025-10-01 至 2025-10-31", 9000],
+      ["2025-11-01 至 2025-11-30", 8100],
+      ["2025-12-01 至 2025-12-09", 2100],
+    ],
+  }} />);
+  const chart = within(screen.getByRole("slider"));
+  expect(chart.getByText("2025-10")).toBeInTheDocument();
+  expect(chart.getByText("2025-11")).toBeInTheDocument();
+  expect(chart.getByText("12/01–09")).toBeInTheDocument();
+  expect(screen.getByRole("slider")).toHaveAttribute("aria-valuetext", "2025-12-01 至 2025-12-09，总收入 €2.100");
+});

@@ -58,6 +58,18 @@ function tickSize(span: number) {
 
 function axisLabel(value: string | number | null) {
   const text = String(value ?? "");
+  const period = /^(\d{4}-\d{2})-(\d{2}) 至 (\d{4}-\d{2})-(\d{2})$/.exec(text);
+  if (period) {
+    const [, startMonth, startDay, endMonth, endDay] = period;
+    if (startMonth === endMonth) {
+      const [year, month] = startMonth.split("-").map(Number);
+      if (startDay === "01" && Number(endDay) === new Date(Date.UTC(year, month, 0)).getUTCDate()) {
+        return startMonth;
+      }
+      return startMonth.slice(5) + "/" + startDay + "–" + endDay;
+    }
+    return startMonth.slice(5) + "/" + startDay + "–" + endMonth.slice(5) + "/" + endDay;
+  }
   if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text.slice(5);
   return text.length > 8 ? text.slice(0, 6) + "…" : text;
 }
@@ -126,8 +138,10 @@ function SnapshotChart({ block }: { block: Block }) {
         </g>)}
         {Array.from({ length: labels }, (_, i) => {
           const pos = Math.round(i * last / Math.max(1, labels - 1));
-          const center = Math.max(left + 24, Math.min(width - 34, x(pos)));
-          return <text key={pos} x={center} y={182} textAnchor="middle">{axisLabel(rows[pos][0])}</text>;
+          const label = axisLabel(rows[pos][0]);
+          const half = Math.max(24, label.length * 3.5);
+          const center = Math.max(left + half, Math.min(width - half - 2, x(pos)));
+          return <text key={pos} x={center} y={182} textAnchor="middle">{label}</text>;
         })}
         <line x1={x(index)} x2={x(index)} y1={8} y2={164} stroke="#657896" strokeDasharray="3 3" />
         {series.map(({ values, color }, s) => <g key={s}>

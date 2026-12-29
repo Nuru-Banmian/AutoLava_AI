@@ -1,6 +1,7 @@
 """Trusted chart and table projections. Only the display kind is model-selected."""
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 
@@ -245,9 +246,10 @@ def _group(display: Display, group: str, data: dict, note: str) -> list[dict]:
     ]
 
 
-def blocks_for(data: dict, display: Display) -> list[dict]:
-    stamp = datetime.fromisoformat(data["as_of"]).strftime("%Y-%m-%d %H:%M:%S UTC")
-    note = f"查询于 {stamp}。" + "".join(data["notes"]) + data.get("page_note", "")
+def blocks_for(data: dict, display: Display, timezone: str) -> list[dict]:
+    local = datetime.fromisoformat(data["as_of"]).astimezone(ZoneInfo(timezone))
+    stamp = local.strftime("%Y-%m-%d %H:%M:%S")
+    note = f"查询于 {stamp}（门店时间）。" + "".join(data["notes"]) + data.get("page_note", "")
     if "records" in data:
         if display != "table":
             raise HTTPException(422, "逐笔开票记录请用表格展示")

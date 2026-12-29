@@ -74,7 +74,7 @@ def _chart(store: Store, user: User, args: Chart, cache: dict) -> dict:
     if "settlement" in sensitive and (not store.company_settlement_enabled or not store.is_active):
         raise HTTPException(403, "当前无法查看公司结算明细")
     data = result["data"]
-    blocks = blocks_for(data, args.display)
+    blocks = blocks_for(data, args.display, store.timezone)
     return {
         "data": {
             "store": data["store"],
@@ -156,6 +156,6 @@ async def run_query(
     data.update(metadata, snapshot_id=snapshot_id)
     result.update(data=data, evidence=evidence, summary=summary)
     if args.display:
-        result["blocks"] = blocks_for(data, args.display)
+        result["blocks"] = blocks_for(data, args.display, store.timezone)
     snapshots[snapshot_id] = {"store_id": store.id, "user_id": user.id, "result": deepcopy(result)}
     return result
