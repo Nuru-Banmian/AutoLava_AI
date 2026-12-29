@@ -228,6 +228,21 @@ async def test_untrusted_output_failure_and_invalid_tools_are_not_receipts(site)
     assert not (await site.get())["active_request"]
 
 
+async def test_no_tool_can_self_report_business_figures_or_a_receipt(site):
+    for claim in (
+        "已到账 €300",
+        "**已 到 账** 三百欧",
+        "本次收款已结清",
+        "Fleet 收入 300",
+        "已撤销到账确认",
+        "上个月营业额增加了",
+    ):
+        reply = await site.send("你好", claim)
+        assert claim not in reply["text"] and not reply["cards"]
+    reply = await site.send("营业额是多少", ("calculate", {"expression": "3*100"}), "收入 €300")
+    assert reply["text"] == "计算结果为 300"
+
+
 async def test_archived_store_allows_history_without_write_tools(site):
     async with site.sessions.begin() as session:
         (await session.get(Store, 1)).is_active = False

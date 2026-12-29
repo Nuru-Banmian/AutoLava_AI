@@ -102,7 +102,7 @@ class Analysis(DateRange):
 
 class Ledger(DateRange):
     status: Literal["营业", "提前休息", "休息", "未统计", "未录入"] | None = None
-    details: bool = Field(default=False, description="按需查记录天气、事件和当日适用的分类明细")
+    details: bool = Field(default=False, description="仅需记录天气、事件或当日适用的分类明细时开启")
     item_offset: int = Field(
         default=0, ge=0, le=2_147_483_647, description="单日分类续查，填 item_page.next_offset"
     )
@@ -137,7 +137,8 @@ TOOLS = {
     "query_ledger": (
         Ledger,
         "逐日查台账，可按状态筛选。period 或 start/end，默认页面区间，无页面区间时为本月至今。"
-        "单日用相同 start/end 并返回明细。看完整趋势时不设 status。",
+        "单日用相同 start/end。需要记录天气、事件或分类明细时必须传 details=true。"
+        "看完整趋势时不设 status。",
     ),
     "query_settlements": (
         Settlements,

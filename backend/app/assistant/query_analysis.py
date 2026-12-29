@@ -11,10 +11,14 @@ from app.assistant.query_arguments import ONE_DAY, Analysis, Period, month_end
 from app.assistant.query_results import (
     analysis_link,
     coverage_text,
+    day_text,
+    details_text,
     ledger_link,
     money,
     page_info,
     period_metrics,
+    quoted,
+    wash_text,
 )
 from app.models.identity import Store
 from app.models.ledger import StoreDailyRecord
@@ -218,23 +222,44 @@ def _compare_groups(group: str, current: list[dict], prior: list[dict]) -> None:
         row["change_percent"] = rounded_percent(diff, before) if diff is not None else None
 
 
-def _summary(period: dict) -> str:
+def _row_summary(row: dict, group: str) -> str:
+    if group == "day":
+        return day_text(row)
+    if group == "month":
+        return (
+            f"{row['month']} 总收入 {money(row['total_income'])}，经营 {row['operating_days']} 天"
+        )
+    if group == "category":
+        section = "收入构成" if row["include_in_total"] else "其他数据（不计入总额）"
+        text = f"{section}{quoted(row['category_name'])} {money(row['amount'])}"
+    else:
+        text = (
+            f"{quoted(row[group])} 经营 {row['operating_day_count']} 天，"
+            f"经营日均台账营业额 {money(row['average_revenue'])}"
+        )
+    if row.get("delta") is not None:
+        text += "，差额 " + money(row["delta"], signed=True)
+    return text
+
+
+def _summary(period: dict, group: str) -> str:
     amount = money(period["total_income"])
     daily = money(period["daily_ledger_revenue"])
     confirmed = money(period["confirmed_settlement_income"])
     text = (
         f"{period['start']} 至 {period['end']} 已知总收入 {amount}，"
-        f"台账 {daily}，已确认结算 {confirmed}。{coverage_text(period['coverage'])}。"
+        f"台账 {daily}，已确认结算 {confirmed}。\n{coverage_text(period['coverage'])}，"
+        f"经营日均台账营业额 {money(period['average_revenue'])}。"
     )
+    if period["monthly_average_income"] is not None:
+        text += f"月度日均收入 {money(period['monthly_average_income'])}。"
+    if period["unreported_dates"]:
+        dates = "、".join(period["unreported_dates"])
+        text += f"\n未统计日期为 {dates}" + (" 等。" if "unreported_note" in period else "。")
     if "wash" in period:
-        wash = period["wash"]
-        count = wash["total_wash_count"]
-        text += (
-            f"洗车数量覆盖 {wash['covered_days']} 个经营日，"
-            f"{'暂无数据' if count is None else f'合计 {count} 辆'}，"
-            f"平均每车收入 {money(wash['average_per_car'])}。"
-        )
-    return text + period.get("page_note", "")
+        text += "\n" + wash_text(period["wash"], period["coverage"]["operating_days"])
+    text += period.get("page_note", "")
+    return text + details_text([_row_summary(r, group) for r in period.get("rows", [])])
 
 
 async def analytics(
@@ -254,16 +279,22 @@ async def analytics(
     evidence = []
     current, _ = await _period(session, store, period, today, args, evidence, notes)
     data = {"group_by": args.group_by, "current": current, "notes": notes}
-    summary = _summary(current)
+    parts = []
     if baseline:
         previous, prior_rows = await _period(session, store, baseline, today, args, evidence, notes)
         _compare_groups(args.group_by, current.get("rows", []), prior_rows)
         delta, rate = _compare(current, previous)
         data.update(previous=previous, delta=delta, change_percent=rate)
-        summary += _summary(previous)
-        summary += (
-            f"总收入差额 {money(delta['total_income'], signed=True)}，"
+        change = rate["total_income"]
+        percent = "" if change is None else f"（{change:+g}%）"
+        parts.append(
+            f"本期较对比期总收入差额 {money(delta['total_income'], signed=True)}{percent}，"
             f"台账差额 {money(delta['daily_ledger_revenue'], signed=True)}，"
-            f"结算差额 {money(delta['confirmed_settlement_income'], signed=True)}。"
+            f"已确认结算差额 {money(delta['confirmed_settlement_income'], signed=True)}。"
         )
-    return data, evidence, summary
+        parts.append("本期 " + _summary(current, args.group_by))
+        parts.append("对比期 " + _summary(previous, args.group_by))
+    else:
+        parts.append(_summary(current, args.group_by))
+    parts.append("".join(notes))
+    return data, evidence, "\n\n".join(parts)
