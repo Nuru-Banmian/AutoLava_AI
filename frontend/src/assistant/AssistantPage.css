@@ -45,6 +45,7 @@
 .assistant-page button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .assistant-page :is(input, textarea, select, button) { scroll-margin-bottom: .5rem; }
 .assistant-page textarea:focus-visible { outline: none; }
+.assistant-page > footer [role="alert"] { max-height: min(7rem, 16dvh); overflow-y: auto; }
 @media (min-width: 768px) {
   .assistant-shell > main { padding: 1rem; max-width: 72rem; }
   .assistant-page {

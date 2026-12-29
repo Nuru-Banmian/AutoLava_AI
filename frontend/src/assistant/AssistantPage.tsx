@@ -192,6 +192,11 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
           {store.is_active === false && "已归档 · "}{store.name}
         </p>
       </div>
+      {away && !!messages.length && <Button size="sm" variant="ghost" title="最新消息" aria-label="最新消息"
+        className="shrink-0 px-2 text-primary"
+        onClick={() => { if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight; }}>
+        <ArrowDown aria-hidden /><span className="hidden sm:inline">最新消息</span>
+      </Button>}
       <ConversationTools storeName={store.name} thread={thread} disabled={disabled} error={session.syncError || session.error}
         clear={session.clear} forget={session.forget} />
     </header>
@@ -221,11 +226,6 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
           })}
         </div>
       </div>
-      {away && !!messages.length && <Button size="sm" variant="outline"
-        className="absolute right-4 bottom-3 min-h-9 rounded-full bg-card text-xs shadow-sm"
-        onClick={() => { if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight; }}>
-        <ArrowDown aria-hidden />最新消息
-      </Button>}
     </div>
     <footer className="assistant-column grid gap-2 pt-1 pb-2 sm:pb-3">
       {session.syncError && <div role="alert" className="flex items-center justify-between gap-1 text-sm text-destructive">
