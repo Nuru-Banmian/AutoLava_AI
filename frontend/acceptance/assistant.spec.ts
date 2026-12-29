@@ -1,0 +1,137 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+const password = "ci-acceptance-password";
+const day = "2025-11-12";
+
+async function fixtures(request: APIRequestContext) {
+  const session = await request.post("/api/auth/login", { data: { username: "ci-owner", password } });
+  expect(session.ok()).toBe(true);
+  const shop = await request.post("/api/admin/stores", { data: {
+    name: "查账验收-" + randomUUID().slice(0, 8), address: "Rome", latitude: "41.9", longitude: "12.5",
+  } });
+  expect(shop.ok()).toBe(true);
+  const id: number = (await shop.json()).id;
+  for (const feature of ["wash-count", "company-settlement"]) {
+    const response = await request.patch("/api/admin/stores/" + id, { data: feature === "wash-count"
+      ? { wash_count_enabled: false } : { company_settlement_enabled: true } });
+    expect(response.ok()).toBe(true);
+  }
+  const username = "assistant-" + randomUUID().slice(0, 9);
+  const user = await request.post("/api/admin/users", { data: {
+    username, password, role: "admin", store_ids: [id],
+  } });
+  expect(user.ok()).toBe(true);
+  const path = "/api/ledger/" + id + "/";
+  for (const [date, amount] of [["2025-10-01", 9000], ["2025-11-01", 8100], [day, null]] as const) {
+    const config = await request.get(path + date + "/form-config");
+    const saved = await request.put(path + date, { data: {
+      expected_identity: null, expected_revision: null, daily_revenue: amount,
+      expected_config_revision: (await config.json()).config_revision,
+      is_open: amount === null ? "未统计" : "营业",
+    } });
+    expect(saved.status()).toBe(201);
+  }
+  const settlement = "/api/settlements/" + id;
+  const company = await request.post(settlement + "/companies", { data: { name: "测试公司" } });
+  const invoice = await request.post(settlement + "/records", { data: {
+    company_id: (await company.json()).id, opening_month: "2025-11", amount: 300,
+  } });
+  expect(invoice.status()).toBe(201);
+  return { username, id, path, settlement };
+}
+
+async function login(page: Page, username: string) {
+  await page.goto("/login");
+  await page.getByLabel("用户名", { exact: true }).fill(username);
+  await page.getByLabel("密码", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "记账工作台" })).toBeVisible();
+}
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+
+async function ask(page: Page, text: string) {
+  await page.getByLabel("提问", { exact: true }).fill(text);
+  await button(page, "发送").click();
+}
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+}
+
+test("两端在同一段对话中查账、修改草稿、提交、复查和独立清空记忆", async ({
+  page, request, browser, baseURL,
+}) => {
+  test.setTimeout(60_000);
+  const { username, path } = await fixtures(request);
+  await login(page, username);
+  await page.getByRole("link", { name: "经营分析", exact: true }).click();
+  await page.getByLabel("月份", { exact: true }).fill("2025-11");
+  await button(page, "问 AI").click();
+  await expect(page.getByText("2025-11-01 至 2025-11-30", { exact: true })).toBeVisible();
+  await expect(page.getByText("今天想核对什么？")).toBeVisible();
+  await button(page, "本月收入怎么构成").click();
+  await expect(page.getByLabel("提问", { exact: true })).toHaveValue("本月收入怎么构成");
+  await ask(page, "比较这两个月");
+  await expect(page.getByText(/少了 900 欧/)).toBeVisible();
+  await fits(page);
+  await ask(page, "12 号改成 510 欧");
+  await button(page, "编辑草稿").click();
+  await page.getByLabel("当日营业额", { exact: true }).fill("520");
+  await button(page, "更新预览").click();
+  await expect(button(page, "确认保存")).toBeVisible();
+  expect((await (await request.get(path + day)).json()).is_open).toBe("未统计");
+  const other = await browser.newPage({ baseURL, viewport: { width: 320, height: 750 } });
+  try {
+    await login(other, username);
+    await button(other, "问 AI").click();
+    await expect(other.getByText(/少了 900 欧/)).toBeVisible();
+    await fits(other);
+    await button(other, "确认保存").click();
+    await expect(other.getByText(/每日台账已修改/)).toBeVisible();
+    await expect(page.getByText(/每日台账已修改/)).toBeVisible({ timeout: 15_000 });
+    expect((await (await request.get(path + day)).json()).daily_revenue).toBe(520);
+    await ask(page, "现在差多少");
+    await expect(page.getByText(/少了 380 欧/)).toBeVisible();
+    await ask(page, "记住我的偏好");
+    await button(page, "记住").click();
+    await expect(page.getByText("已记住。", { exact: true })).toBeVisible();
+    await button(page, "清空对话").click();
+    await button(page, "确认清空").click();
+    await expect(other.getByText("今天想核对什么？")).toBeVisible({ timeout: 15_000 });
+    await button(other, "AI 记忆").click();
+    await expect(other.getByText("回答时先给结论")).toBeVisible();
+    await button(other, "删除记忆").click();
+    await button(other, "确认删除记忆").click();
+    await expect(other.getByText("还没有已确认的记忆。")).toBeVisible();
+  } finally {
+    await other.close();
+  }
+});
+
+test("到账与撤销、停止回答和单笔删除再次确认", async ({ page, request }) => {
+  const { username, settlement, path } = await fixtures(request);
+  await login(page, username);
+  await button(page, "问 AI").click();
+  await ask(page, "等一下");
+  await button(page, "停止").click();
+  await expect(page.getByText(/已停止本次回答/)).toBeVisible();
+  const pending = async () => (await (await request.get(settlement + "/months/2025-11")).json()).pending_amount;
+  await ask(page, "确认测试公司到账");
+  await expect(button(page, "确认整笔到账")).toBeVisible();
+  expect(await pending()).toBe(300);
+  await button(page, "确认整笔到账").click();
+  await expect.poll(pending).toBe(0);
+  await ask(page, "撤销测试公司到账");
+  await button(page, "撤销到账确认").click();
+  await expect.poll(pending).toBe(300);
+  await ask(page, "删除 12 号的台账");
+  await button(page, "删除这笔台账").click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toBeVisible();
+  expect((await request.get(path + day)).status()).toBe(200);
+  await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
+  await expect.poll(async () => (await request.get(path + day)).status()).toBe(404);
+  await fits(page);
+});

@@ -21,6 +21,7 @@ def configure(data_dir):
         if key.startswith("AUTOLAVA_"):
             del os.environ[key]
     os.environ.update({
+        "AUTOLAVA_DEEPSEEK_API_KEY": "offline-acceptance-only",
         "AUTOLAVA_DATABASE_PATH": str(data_dir / "acceptance.sqlite3"),
         "AUTOLAVA_JWT_SECRET": "acceptance-only-secret-with-at-least-32-bytes",
         "AUTOLAVA_BOOTSTRAP_USERNAME": USERNAME,
@@ -47,8 +48,11 @@ def serve(data_dir, port):
     configure(data_dir)
     command.upgrade(Config(str(Path(__file__).resolve().parents[1] / "alembic.ini")), "head")
     asyncio.run(seed_owner())
+    from acceptance.assistant_model import complete
+    from app.assistant import deepseek
     from app.main import create_app
 
+    deepseek.complete = complete
     uvicorn.run(create_app(weather_service=OfflineWeather()),
                 host="127.0.0.1", port=port, log_level="warning")
 
