@@ -119,6 +119,11 @@ async def test_migrated_legacy_weather_remains_available_through_public_endpoint
 
 
 EXPECTED_TABLES = {
+    "assistant_threads",
+    "assistant_turns",
+    "assistant_cards",
+    "assistant_memories",
+    "assistant_operations",
     "employee_editors",
     "permission_initializations",
     "demo_imports",
@@ -386,7 +391,7 @@ def test_applied_revision_0004_upgrades_without_losing_existing_data(tmp_path: P
 
     with closing(sqlite3.connect(database_path)) as connection:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            "0034_remove_chat",
+            "0035_store_assistant",
         )
         assert connection.execute("SELECT username FROM users").fetchall() == [
             ("existing-admin",)
@@ -544,7 +549,7 @@ def test_reused_legacy_revision_0010_upgrades_without_conversation_tables(
 
     with closing(sqlite3.connect(database_path)) as connection:
         assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-            "0034_remove_chat",
+            "0035_store_assistant",
         )
         tables = {
             name

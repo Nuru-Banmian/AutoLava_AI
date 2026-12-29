@@ -19,6 +19,7 @@ os.environ["AUTOLAVA_DATABASE_PATH"] = str(
 from app.core.config import Settings, get_settings
 from app.core.database import engine, get_session
 from app.models.base import Base
+import app.models.assistant  # noqa: F401
 from app.models.identity import Store, User
 from app.services.weather import OpenMeteoProvider, WeatherService
 import app.models.ledger  # noqa: F401
