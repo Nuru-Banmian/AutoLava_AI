@@ -10,6 +10,7 @@ import { RecordViewSwitch } from "@/components/RecordViewSwitch";
 import { downloadBusinessRecords } from "@/lib/business-record-export";
 import { monthRange, type DateRange } from "@/lib/business-record-ranges";
 import { storeLocalToday } from "@/lib/user-api";
+import { AskAssistant, BackToAssistant, useAssistantEvidence, useAssistantReturn } from "@/navigation/assistant";
 import { analysisParams, type BusinessRecordsViewState } from "@/navigation/business-records-return";
 import { useStore } from "@/stores/StoreProvider";
 
@@ -21,7 +22,9 @@ export function AnalysisPage() {
 }
 
 function Analysis({ storeId, today }: { storeId: number; today: string }) {
-  useEffect(() => { window.scrollTo({ top: 0 }); }, []);
+  const { scrollY } = useAssistantReturn(storeId);
+  const fromAssistant = useAssistantEvidence(storeId);
+  useEffect(() => { if (!scrollY) window.scrollTo({ top: 0 }); }, [scrollY]);
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -45,19 +48,21 @@ function Analysis({ storeId, today }: { storeId: number; today: string }) {
   }
 
   return <section aria-label="详细经营分析" className="grid min-w-0 gap-3">
-    {fromRecords ? <div className="grid gap-2">
+    {fromAssistant ? <BackToAssistant /> : fromRecords ? <div className="grid gap-2">
       <h1 className="text-2xl font-semibold">营业记录</h1>
       <RecordViewSwitch analysis onSwitch={() => navigate(-1)} />
     </div> : <Link className="w-fit text-sm text-primary" to="/">← 返回记账工作台</Link>}
     <RecordFilters mode={mode} range={range} today={today}
       onChange={(next, dates) => {
         exportRecords.reset();
-        setParams(analysisParams(storeId, next, dates), { replace: true, state: fromRecords ? state : null });
+        setParams(analysisParams(storeId, next, dates), { replace: true, state: fromRecords || fromAssistant ? state : null });
       }}
       onExport={() => exportRecords.mutate(range)}
       exporting={exportRecords.isPending}
       exportError={exportRecords.error ? friendlyApiError(exportRecords.error, "导出失败，请重试") : ""}
     />
-    <BusinessAnalysisCard storeId={storeId} range={range} today={today} onSelectDate={openRecord} />
+    <BusinessAnalysisCard storeId={storeId} range={range} today={today} onSelectDate={openRecord}
+      titleAction={!fromAssistant && <AskAssistant storeId={storeId} origin="analysis"
+        range={{ start: range.start, end: range.end > today ? today : range.end }} />} />
   </section>;
 }

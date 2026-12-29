@@ -24,9 +24,10 @@ const desktopModules = [
 ] as const;
 
 const adminModule = { to: "/admin", label: "管理中心" } as const;
+const assistantModule = { to: "/assistant", label: "AI 助手" } as const;
 export function navigationFor(role: UserRole, surface: "desktop" | "mobile", companySettlementEnabled = false): readonly NavigationModule[] {
   const modules = surface === "mobile" ? mobileModules : desktopModules;
   const availableModules = modules.filter((module) => !("capability" in module) || companySettlementEnabled);
   if (surface === "mobile" || role !== "admin") return availableModules;
-  return [...availableModules, adminModule];
+  return [...availableModules, assistantModule, adminModule];
 }

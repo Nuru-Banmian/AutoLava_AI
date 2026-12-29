@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api/client";
@@ -19,6 +19,7 @@ interface BusinessAnalysisCardProps {
   today?: string;
   onSelectDate?: (date: string) => void;
   visible?: boolean;
+  titleAction?: ReactNode;
 }
 
 function comparisonText(data: ChartsResponse): string | null {
@@ -44,7 +45,7 @@ function Kpi({ title, value }: { title: string; value: string }) {
   </div>;
 }
 
-export function BusinessAnalysisCard({ storeId, range, today = range.end, onSelectDate, visible = true }: BusinessAnalysisCardProps) {
+export function BusinessAnalysisCard({ storeId, range, today = range.end, onSelectDate, visible = true, titleAction }: BusinessAnalysisCardProps) {
   const resolved = useMemo(() => {
     try {
       return analysisRange("custom", range.end, range);
@@ -67,8 +68,9 @@ export function BusinessAnalysisCard({ storeId, range, today = range.end, onSele
   const isSingleMonth = data?.range.start.slice(0, 7) === data?.range.end.slice(0, 7);
 
   return <Card>
-    <CardHeader className="px-3 py-3 sm:px-4 sm:py-3">
+    <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 px-3 py-3 sm:px-4 sm:py-3">
       <CardTitle>经营分析</CardTitle>
+      {titleAction}
     </CardHeader>
     <CardContent className="grid gap-3 px-3 pb-3 sm:px-4 sm:pb-4">
       {!resolved && <p role="alert">请选择有效的日期范围</p>}
