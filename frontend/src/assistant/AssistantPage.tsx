@@ -1,6 +1,6 @@
 import {
   ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChartNoAxesCombined, Euro,
-  Clock3, LoaderCircle, LockKeyhole, ReceiptText, Sparkles, Square, X,
+  Clock3, LockKeyhole, ReceiptText, Sparkles, Square, X,
 } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -181,7 +181,7 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
   }
 
   const previousPage = source?.origin === "analysis" ? "经营分析" : "首页";
-  const waiting = thread.active_request || session.sendingId;
+  const waiting = session.sendingId || thread.active_request;
   return <section className="assistant-page" aria-label="门店 AI 助手">
     <header className="flex min-w-0 items-center gap-1 border-b px-1 py-2 sm:gap-3 sm:px-4 sm:py-3">
       <Button size="icon" variant="ghost" aria-label={"返回" + previousPage} title={"返回" + previousPage}
@@ -257,8 +257,8 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
               submit();
             }} />
           {waiting ? <Button key="stop" aria-label="停止" type="button" size="icon" title="停止回答"
-            disabled={disabled || !thread.active_request} onClick={() => { if (thread.active_request) void session.stop(thread.active_request); }}>
-            {thread.active_request ? <Square aria-hidden className="fill-current" /> : <LoaderCircle aria-hidden className="animate-spin" />}
+            disabled={disabled} onClick={() => void session.stop(waiting)}>
+            <Square aria-hidden className="fill-current" />
           </Button> : <Button key="send" type="submit" aria-label="发送" title="发送" size="icon" disabled={disabled || !text.trim() || !thread.available}>
             <ArrowUp aria-hidden />
           </Button>}

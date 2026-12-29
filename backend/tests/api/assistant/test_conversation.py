@@ -186,6 +186,49 @@ async def test_stop_clear_and_busy_devices(site):
     assert (await site.get())["messages"] == []
 
 
+async def test_stop_keeps_checked_read_results_and_discards_every_proposal(site):
+    await site.save("2025-11-12", 520)
+    query = ("query_ledger", {"start": "2025-11-12", "end": "2025-11-12", "display": "table"})
+    draft = ("prepare_ledger_save", {"date": "2025-11-13", "daily_revenue": 33})
+    waiting = asyncio.Event()
+    ongoing = asyncio.create_task(
+        site.send("查询并准备补记", [query, draft], waiting, request_id="pause")
+    )
+    async with asyncio.timeout(5):
+        while len(site.model.sent) < 2:
+            await asyncio.sleep(0.01)
+    current = (await site.get(client=site.mobile))["messages"][-1]
+    assert current["status"] == "running" and not current["cards"]
+    assert "€520" in current["text"] and current["blocks"][0]["type"] == "table"
+    stopped = await site.mobile.post(
+        site.base + "/stop", json={"epoch": site.epoch, "request_id": "pause"}
+    )
+    message = stopped.json()["messages"][-1]
+    assert message["status"] == "stopped" and "未完成" in message["text"]
+    assert "€520" in message["text"] and "已核对" in message["text"]
+    assert "正在核对每日台账" in message["progress"]
+    assert message["evidence"] == current["evidence"] and message["evidence"][0]["identity"]
+    assert message["blocks"] == current["blocks"] and not message["cards"]
+    assert (await asyncio.wait_for(ongoing, 5)) == message
+    assert (await site.desktop.get("/api/ledger/1/2025-11-13")).status_code == 404
+
+
+async def test_stop_before_send_only_cancels_that_request_in_the_current_epoch(site):
+    body = {"epoch": site.epoch, "request_id": "fast"}
+    for _ in range(2):
+        result = await site.mobile.post(site.base + "/stop", json=body)
+        assert result.json()["messages"] == [] and not result.json()["active_request"]
+    message = await site.send("马上停", request_id="fast")
+    assert message["status"] == "stopped" and "已停止" in message["text"]
+    assert await site.send("马上停", request_id="fast") == message
+    assert not site.model.sent and len((await site.get())["messages"]) == 2
+    completed = await site.send("其他问题", "正常回答", request_id="other")
+    late = await site.mobile.post(
+        site.base + "/stop", json={"epoch": site.epoch, "request_id": "other"}
+    )
+    assert late.json()["messages"][-1] == completed and completed["text"] == "正常回答"
+
+
 async def test_access_revoked_while_waiting_for_deepseek(site):
     waiting = asyncio.Event()
     site.model.queue(waiting)

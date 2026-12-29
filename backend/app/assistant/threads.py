@@ -242,7 +242,10 @@ async def _thread_snapshot(
 ) -> AssistantThreadView:
     scope = await scope_for(session, owner)
     thread_id = scope.thread.id
-    stmt = select(AssistantTurn).where(AssistantTurn.thread_id == thread_id)
+    # An early stop reserves a request id until its non-empty message arrives.
+    stmt = select(AssistantTurn).where(
+        AssistantTurn.thread_id == thread_id, AssistantTurn.question != ""
+    )
     if before:
         if not before.startswith(("u_", "a_")):
             raise HTTPException(422, "消息位置无效")
@@ -250,6 +253,7 @@ async def _thread_snapshot(
             select(AssistantTurn.id).where(
                 AssistantTurn.thread_id == thread_id,
                 AssistantTurn.request_id == before[2:],
+                AssistantTurn.question != "",
             )
         )
         if cursor is None:

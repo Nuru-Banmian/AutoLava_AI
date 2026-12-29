@@ -214,6 +214,38 @@ it("syncs live progress on refocus, stops a specific turn and discards its late 
   expect(box).toHaveValue("和上月同期比");
 });
 
+it("stops a request immediately before the first progress poll", async () => {
+  let resolve!: () => void;
+  const gate = new Promise<void>(done => { resolve = done; });
+  let requested: string | undefined;
+  let stopped: string | undefined;
+  server.use(
+    http.post(path + "/messages", async ({ request }) => {
+      requested = (await request.json() as Question).request_id;
+      await gate;
+      return HttpResponse.json(history(message({ text: "迟来的草稿", cards: [draft()] })));
+    }),
+    http.post(path + "/stop", async ({ request }) => {
+      stopped = (await request.json() as Question).request_id;
+      thread = history(message({ request_id: stopped, role: "user", id: "fast", text: "马上停" }),
+        message({ request_id: stopped, status: "stopped", text: "其余核对未完成" }));
+      return HttpResponse.json(thread);
+    }),
+  );
+  open();
+  const box = await textBox();
+  fireEvent.change(box, { target: { value: "马上停" } });
+  click("发送");
+  expect(button("停止")).toBeEnabled();
+  click("停止");
+  await screen.findByText("其余核对未完成");
+  expect(stopped).toBeTruthy();
+  expect(stopped).toBe(requested);
+  await act(async () => { resolve(); await gate; });
+  expect(screen.queryByText("迟来的草稿")).toBeNull();
+  expect(screen.queryByText("确认保存")).toBeNull();
+});
+
 it("clears pending tasks across devices while retaining reviewed memories until separately removed", async () => {
   thread = history(message({ cards: [draft()] }), message({ id: "r", status: "running", text: "" }));
   thread.active_request = "pending";
