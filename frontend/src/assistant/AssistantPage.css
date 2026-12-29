@@ -54,9 +54,18 @@
   }
 }
 @media (max-width: 767px) {
+  .assistant-shell > header > div { flex-wrap: nowrap; }
   .assistant-shell[data-keyboard] > header,
   .assistant-shell[data-keyboard] > nav,
   .assistant-shell[data-keyboard] .assistant-caption { display: none; }
+}
+@media (max-width: 359px) {
+  .assistant-shell > header > div { gap: .5rem; padding-inline: .75rem; }
+  .assistant-shell > header strong { font-size: 1rem; letter-spacing: 0; }
+}
+@media (max-height: 690px) {
+  .assistant-welcome { gap: .5rem; padding-block: .25rem; }
+  .assistant-welcome > div:first-child { display: none; }
 }
 @media (max-height: 500px) {
   .assistant-shell > header, .assistant-shell .assistant-caption { display: none; }

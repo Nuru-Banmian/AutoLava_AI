@@ -5,6 +5,7 @@ import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { StorePicker } from "@/components/StorePicker";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { navigationFor } from "@/navigation/modules";
 import { useStore } from "@/stores/StoreProvider";
 import { UnsavedRouteGuard, useUnsavedChanges } from "@/navigation/UnsavedChanges";
@@ -57,7 +58,7 @@ export function AppShell() {
   const isAssistant = Boolean(matchPath("/assistant", pathname));
 
   return (
-    <div className={`min-h-dvh min-w-0 bg-background md:pl-64${isAssistant ? " assistant-shell" : ""}`}>
+    <div className={cn("min-h-dvh min-w-0 bg-background md:pl-64", isAssistant && "assistant-shell")}>
       <UnsavedRouteGuard />
       <header className="border-b bg-card md:fixed md:left-0 md:top-0 md:z-40 md:w-64 md:border-0 md:bg-transparent md:text-primary-foreground">
         <div className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3 md:px-6 md:py-5">

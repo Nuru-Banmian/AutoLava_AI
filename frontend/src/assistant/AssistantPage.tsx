@@ -64,7 +64,7 @@ function Welcome({ store, fill }: { store: AccessibleStore; fill: (prompt: strin
       ? [{ title: "哪些公司还没到账", icon: ReceiptText, tone: "text-amber-700" }] : []),
     ...(store.is_active !== false ? [{ title: "帮我补记昨天", icon: Clock3, tone: "text-violet-700" }] : []),
   ];
-  return <div className="mx-auto my-auto grid w-full max-w-xl justify-items-center gap-3 py-3 text-center sm:gap-4">
+  return <div className="assistant-welcome mx-auto my-auto grid w-full max-w-xl justify-items-center gap-3 py-3 text-center sm:gap-4">
     <div className="grid size-12 place-items-center rounded-2xl bg-accent text-primary ring-4 ring-primary/5 sm:size-14"><Sparkles aria-hidden className="size-6 sm:size-7" /></div>
     <div className="grid gap-2">
       <h2 className="text-xl font-semibold tracking-tight sm:text-2xl">今天想核对什么？</h2>
@@ -72,12 +72,12 @@ function Welcome({ store, fill }: { store: AccessibleStore; fill: (prompt: strin
     </div>
     <div className="mt-1 grid w-full min-w-0 grid-cols-2 gap-2 text-[13px] sm:gap-3 sm:text-sm">
       {prompts.map(({ title, icon: Icon, tone }) => <button key={title} type="button"
-        className="flex min-w-0 items-center gap-1.5 rounded-xl border bg-card px-2 py-3 text-left font-medium transition-colors hover:border-primary/40 hover:bg-accent/40 sm:gap-3 sm:px-4 sm:py-4"
+        className="flex min-w-0 items-center gap-1 rounded-xl border bg-card px-1.5 py-3 text-left font-medium transition-colors hover:border-primary/40 hover:bg-accent/40 min-[360px]:gap-2 min-[360px]:px-3 sm:gap-3 sm:px-4 sm:py-4"
         onClick={() => fill(title)}>
         <Icon aria-hidden size={17} className={"shrink-0 " + tone} />{title}
       </button>)}
     </div>
-    <p className="mt-1 max-w-md text-left text-xs leading-relaxed text-muted-foreground">
+    <p className="mt-1 text-left text-xs leading-relaxed text-muted-foreground">
       <LockKeyhole aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
       发送后，提问、相关聊天记录、已确认记忆和必要的门店数据会发给 DeepSeek。请勿输入密码或密钥。
     </p>
