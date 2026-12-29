@@ -18,21 +18,42 @@ function valueText(cell: string | number | null, unit?: string | null) {
 
 function DataTable({ block }: { block: Block }) {
   const { columns, rows, statuses, unit } = block;
-  return <div className="max-h-80 overflow-auto rounded-lg border" role="region" tabIndex={0} aria-label={block.title}>
+  const frame = useRef<HTMLDivElement>(null);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const node = frame.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => setWide(node.scrollWidth > node.clientWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return <>
+    {wide && <p className="text-xs text-muted-foreground">左右滑动查看更多列</p>}
+    <div ref={frame} className="max-h-80 overflow-auto rounded-lg border" role="region" tabIndex={0} aria-label={block.title}>
     <table className="w-full border-collapse text-left text-[13px]">
-      <thead className="sticky top-0 bg-muted">
-        <tr>{columns.map((name, i) => <th scope="col" className="whitespace-nowrap px-3 py-2 font-medium" key={i}>{name}</th>)}
+      <thead className="sticky top-0 z-10 bg-muted">
+        <tr>{columns.map((name, i) => <th scope="col" className="bg-muted px-2 py-2 font-medium first:sticky first:left-0 sm:px-3" key={i}>
+          <div className="w-max max-w-28">{name}</div>
+        </th>)}
           {!!statuses?.length && <th scope="col" className="px-3 py-2 font-medium">状态</th>}
         </tr>
       </thead>
-      <tbody>{rows.map((row, index) => <tr className="border-t even:bg-muted/30" key={index}>
-        {row.map((cell, i) => <td className="px-3 py-2 align-top" key={i}>
-          <div className="w-max max-w-48">{valueText(cell, i ? unit : null)}</div>
+      <tbody>{rows.map((row, index) => <tr className="border-t bg-card even:bg-slate-50" key={index}>
+        {row.map((cell, i) => <td className="bg-inherit px-2 py-2 align-top first:sticky first:left-0 sm:px-3" key={i}>
+          <div className={i ? "w-max max-w-48" : "w-max max-w-28"}>{valueText(cell, i ? unit : null)}</div>
         </td>)}
         {!!statuses?.length && <td className="whitespace-nowrap px-3 py-2">{statuses[index] ?? "—"}</td>}
       </tr>)}</tbody>
     </table>
-  </div>;
+    </div>
+  </>;
+}
+
+function tickSize(span: number) {
+  const rough = span / 4;
+  const scale = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(n => n * scale >= rough) ?? 10;
+  return Math.max(1, step * scale);
 }
 
 function axisLabel(value: string | number | null) {
@@ -66,7 +87,7 @@ function SnapshotChart({ block }: { block: Block }) {
   const numbers = series.flatMap(({ values }) => values.filter((n): n is number => n != null));
   const bottom = Math.min(0, ...numbers);
   const top = Math.max(0, ...numbers) || (bottom ? 0 : 1);
-  const step = Math.max(1, Math.ceil((top - bottom) / 4));
+  const step = tickSize(top - bottom);
   const low = Math.floor(bottom / step);
   const high = Math.ceil(top / step);
   const ticks = Array.from({ length: high - low + 1 }, (_, i) => (low + i) * step);
@@ -140,8 +161,8 @@ export function Snapshot({ block }: { block: Block }) {
   return <figure className="grid min-w-0 gap-2 rounded-xl border bg-card p-3 sm:p-4">
     <figcaption className="flex min-w-0 flex-wrap items-center justify-between gap-x-2">
       <b className="font-semibold">{block.title}{block.unit && <span className="ml-2 text-xs font-normal text-muted-foreground">单位 {block.unit}</span>}</b>
-      {chart && <Button className="min-h-9 px-2 text-xs text-primary" variant="ghost" onClick={() => setTable(!table)}>
-        <Table2 aria-hidden />{table ? "查看图表" : "查看表格"}
+      {chart && <Button className="min-h-9 px-2 text-xs text-primary" variant="ghost" aria-label={table ? "查看图表" : "查看表格"} onClick={() => setTable(!table)}>
+        <Table2 aria-hidden /><span className="hidden min-[360px]:inline">{table ? "查看图表" : "查看表格"}</span>
       </Button>}
     </figcaption>
     {chart && !table ? <SnapshotChart block={block} /> : <DataTable block={block} />}
