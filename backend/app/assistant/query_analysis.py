@@ -324,8 +324,9 @@ async def analytics(
             else f"总收入差额 {money(delta['total_income'], signed=True)}{percent}。"
         )
         parts.append(
-            f"{_period_name(current)}与{_period_name(previous)}相比，{headline}"
-            f"{_explain_change(delta)}\n"
+            f"{_period_name(current)}已知总收入 {money(current['total_income'])}，"
+            f"{_period_name(previous)}为 {money(previous['total_income'])}。\n"
+            f"{headline}{_explain_change(delta)}"
             f"台账差额 {money(delta['daily_ledger_revenue'], signed=True)}，"
             f"已确认结算差额 {money(delta['confirmed_settlement_income'], signed=True)}。"
         )

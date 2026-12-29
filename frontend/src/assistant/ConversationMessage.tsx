@@ -35,6 +35,28 @@ function Progress({ message }: { message: Message }) {
   </details>;
 }
 
+function AnswerText({ message }: { message: Message }) {
+  const paragraphs = message.text.split("\n\n");
+  // Keep the conclusion and suggested check next to the chart. Show interruptions,
+  // proposals and short responses in full so their warnings remain visible.
+  if (message.status !== "done" || message.cards.length || message.blocks.length !== 1
+    || paragraphs.length < 4 || message.text.length < 220 || message.text.includes("核对提示\n")) {
+    return <p className="whitespace-pre-wrap leading-[1.85]">{message.text}</p>;
+  }
+  return <div className="grid min-w-0 gap-2.5">
+    <p className="whitespace-pre-wrap leading-relaxed font-medium">{paragraphs[0]}</p>
+    <p className="whitespace-pre-wrap text-sm leading-relaxed">{paragraphs.at(-1)}</p>
+    <details className="group text-sm">
+      <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 text-primary">
+        查看核算明细<ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
+      </summary>
+      <div className="mt-1 grid gap-3 border-l-2 pl-3 text-muted-foreground">
+        {paragraphs.slice(1, -1).map((part, i) => <p key={i} className="whitespace-pre-wrap leading-relaxed">{part}</p>)}
+      </div>
+    </details>
+  </div>;
+}
+
 export function ConversationMessage({ message, store, askAgain, open, update, disabled, busy }: MessageProps) {
   const time = <StoreTime time={message.created_at} timezone={store.timezone} />;
   if (message.role === "user") return <article aria-label="你的提问" className="ml-auto grid w-fit max-w-[90%] justify-items-end gap-1.5">
@@ -50,7 +72,7 @@ export function ConversationMessage({ message, store, askAgain, open, update, di
       <b className="text-sm font-semibold">AI 助手</b>
       <span className="text-xs text-muted-foreground">{snapshot && "查询快照 · "}{time}</span>
     </header>
-    {message.text && <p className="whitespace-pre-wrap leading-[1.85]">{message.text}</p>}
+    {message.text && <AnswerText message={message} />}
     {message.status === "running" && <Progress message={message} />}
     {["error", "stopped"].includes(message.status) && <div className="flex flex-wrap items-center gap-x-3 text-sm text-amber-900">
       <span role="status">{message.status === "error" ? "本轮未完成" : "已停止回答"}</span>

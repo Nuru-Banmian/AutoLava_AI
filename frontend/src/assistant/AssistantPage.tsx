@@ -79,7 +79,7 @@ function Welcome({ store, fill }: { store: AccessibleStore; fill: (prompt: strin
     </div>
     <p className="mt-1 text-left text-xs leading-relaxed text-muted-foreground">
       <LockKeyhole aria-hidden className="mr-1 inline size-3.5 align-[-2px]" />
-      发送后，提问、相关聊天记录、已确认记忆和必要的门店数据会发给 DeepSeek。请勿输入密码或密钥。
+      使用 DeepSeek 时，会发送你的提问、相关对话、已确认记忆和必要的门店数据。请勿输入密码或密钥。
     </p>
   </div>;
 }

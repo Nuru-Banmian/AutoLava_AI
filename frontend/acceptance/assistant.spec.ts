@@ -90,6 +90,10 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
   await expect(page.getByLabel("提问", { exact: true })).toHaveValue("本月收入怎么构成");
   await ask(page, "比较这两个月");
   await expect(page.getByText(/总收入差额 −€900/)).toBeVisible();
+  await expect(page.getByText(/建议先核对未统计日期/)).toBeVisible();
+  await page.getByText("查看核算明细", { exact: true }).click();
+  await expect(page.getByText(/未统计日期为 2025-11-12、2025-11-13/)).toBeVisible();
+  await page.getByText("查看核算明细", { exact: true }).click();
   const chart = page.getByRole("slider", { name: "收入对比" });
   await expect(chart).toHaveAttribute("aria-valuetext", /总收入 €8\.100，台账营业额 €7\.600，已确认结算 €500/);
   await button(page, "上一个数据点").click();

@@ -175,7 +175,8 @@ export function useAssistantThread(storeId: number, ownerId: number, initialCoun
       await checkLogin(ownerId, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]));
       if (controller.signal.aborted || scope !== currentSessionScope()) return;
       pending.posted = true;
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(110_000)]);
+      // Allow the configured server deadline (up to 180s) to return a durable result.
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(195_000)]);
       const response = await requestThread(base + "/messages", ownerId, signal, { ...question, epoch: original.epoch });
       if (controller.signal.aborted || scope !== currentSessionScope() || writing.current) return;
       interruptRead();
