@@ -56,7 +56,9 @@ export function CardEditor({ card, today, update, disabled, cancel }: {
     </fieldset>
     <p className="text-xs text-muted-foreground">仅更新草稿，核对新预览并确认后才会生效。</p>
     <div className="flex flex-wrap justify-end gap-2">
-      {card.status !== "incomplete" && <Button type="button" variant="outline" disabled={disabled} onClick={cancel}>取消编辑</Button>}
+      {card.status === "incomplete"
+        ? <Button type="button" variant="ghost" disabled={disabled} onClick={() => void update(card, "skip")}>跳过</Button>
+        : <Button type="button" variant="outline" disabled={disabled} onClick={cancel}>取消编辑</Button>}
       <Button type="submit" disabled={!valid || disabled}>更新预览</Button>
     </div>
   </form>;

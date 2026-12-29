@@ -97,7 +97,7 @@ export function ActionCard({ card, store, open, update, disabled, updating }: Ac
     {card.evidence && !showEditor && <EvidenceList items={card.evidence} open={open} />}
     {actionable && !canWrite && <p className="text-sm text-muted-foreground">该门店已归档，不能提交这笔操作。</p>}
     {card.status === "stale" && <p className="text-amber-900">原记录或配置已变化，请核对最新预览。</p>}
-    {actionable && (!showEditor || card.status === "incomplete") && <div className="flex flex-wrap items-center justify-end gap-2">
+    {actionable && !showEditor && <div className="flex flex-wrap items-center justify-end gap-2">
       <Button size="sm" variant="ghost" className="mr-auto text-muted-foreground" disabled={disabled}
         onClick={() => void update(card, "skip")}>{memory ? "不记" : deleting ? "取消删除" : "跳过"}</Button>
       {canWrite && card.status === "stale" && <Button disabled={disabled} onClick={() => void update(card, "refresh")}>重新核对</Button>}
