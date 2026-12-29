@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.assistant.actions import ACTION_GUIDE, ACTION_TOOLS
 from app.assistant.memory import MEMORY_TOOL, redact
 from app.assistant.queries import QUERY_GUIDE, QUERY_TOOLS
-from app.assistant.threads import Scope, cards_for, disabled, memories_for
+from app.assistant.threads import Scope, cards_for, disabled, memories_for, restricted_turn
 from app.models.assistant import AssistantTurn
 
 _INSTRUCTIONS = """你是 AutoLava 门店助手，默认用简洁中文。可以闲聊。涉及本店真实数字、图表、
@@ -87,8 +87,15 @@ async def _history(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> 
     hidden = disabled(scope.store)
     items: list[dict] = []
     remaining = 9000
-    for previous in recent:
-        if hidden.intersection(previous.sensitive):
+    for index, previous in enumerate(recent):
+        if restricted_turn(previous, hidden):
+            continue
+        # Only pass a direct sensitive source to its immediate follow-up. An
+        # answer may repeat arbitrary details from that context, so mark it at
+        # dispatch and never feed this derived prose into later turns.
+        if previous.sensitive and (
+            index or any(tag.startswith("history:") for tag in previous.sensitive)
+        ):
             continue
         prior_cards = cards[previous.id]
         if any(card.kind == "memory" for card in prior_cards):
@@ -105,6 +112,8 @@ async def _history(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> 
         size = len(json_text(row))
         if size > remaining:
             break
+        if previous.sensitive:
+            turn.sensitive = ["history:" + tag for tag in previous.sensitive]
         items.append(row)
         remaining -= size
     return items[::-1]

@@ -41,7 +41,10 @@ async def test_reconcile_then_confirm_and_requery_the_known_example(site):
         end="2025-11-30",
     )
     assert "99999" not in message["text"] and "€8.100" in message["text"]
-    assert "€900" in message["text"] and "€700" in message["text"]
+    assert "总收入差额 −€900" in message["text"] and "已确认结算差额 −€700" in message["text"]
+    assert "台账差额 −€200" in message["text"]
+    assert "未统计日期为 2025-11-12、2025-11-13" in message["text"]
+    assert "经营日均台账营业额 €7.600" in message["text"]
     assert message["blocks"][0]["type"] == "bar"
     assert any(e["date"] == DAY for e in message["evidence"])
     assert any(e["kind"] == "analysis" for e in message["evidence"])
@@ -61,11 +64,65 @@ async def test_reconcile_then_confirm_and_requery_the_known_example(site):
     assert receipt["status"] == "done" and receipt["processed_at"]
     assert receipt["evidence"][0]["identity"]
     again = await site.send("现在差多少", COMPARE, "差额为 380 欧")
-    assert "380" in again["text"] and again["blocks"] != message["blocks"]
+    assert "总收入差额 −€380" in again["text"] and again["blocks"] != message["blocks"]
+    assert "€8.620" in again["text"] and "未统计日期为 2025-11-13" in again["text"]
     assert (await site.get())["messages"][1]["blocks"] == message["blocks"]
     actual = (await site.desktop.get("/api/charts/1?start=2025-11-01&end=2025-11-30")).json()
     assert actual["income_summary"]["total_income"] == 8620
     assert actual["period_coverage"]["unreported_days"] == 1
+
+
+async def test_same_numbers_cannot_change_business_metric_sign_date_or_receipt(site):
+    await site.save("2025-10-01", 1300)
+    await site.save("2025-11-01", 400)
+    await site.save(DAY, state="未统计")
+    await site.invoice("2025-11", 300, name="North Fleet")
+    filters = {"company_name": "  north   FLEET  ", "opening_month": "2025-11"}
+    message = await site.send(
+        "核对这两个月和待到账",
+        [COMPARE, ("query_settlements", filters)],
+        "总收入 €300，已到账 €300，增加 €900。15 号休息。建议先核对未统计日期。",
+    )
+    text = message["text"]
+    assert "总收入差额 −€900" in text and "已知总收入 €400" in text
+    assert "总收入 €300" not in text and "增加" not in text and "已到账" not in text
+    assert "15 号" not in text and "未统计日期为 2025-11-12" in text
+    assert "North Fleet" in text and "待到账 €300" in text
+    assert "建议先核对未统计日期" in text and not message["cards"]
+    proposal = await site.send(
+        "先核对 North Fleet 整笔到账", ("prepare_settlement_confirm", filters), "已到账"
+    )
+    assert proposal["cards"][0]["status"] == "pending" and "已到账" not in proposal["text"]
+
+
+async def test_ledger_lookup_needs_explicit_detail_request_for_weather_and_event(site):
+    await site.save(DAY, 300)
+    body = (await site.desktop.get(f"/api/ledger/1/{DAY}")).json()
+    config = (await site.desktop.get(f"/api/ledger/1/{DAY}/form-config")).json()
+    response = await site.desktop.put(
+        f"/api/ledger/1/{DAY}",
+        json={
+            "expected_revision": body["revision"],
+            "expected_identity": body["identity"],
+            "expected_config_revision": config["config_revision"],
+            "is_open": "营业",
+            "daily_revenue": 300,
+            "weather": "晴",
+            "weather_edited": True,
+            "activity": "私人记录",
+        },
+    )
+    assert response.status_code == 200
+    dates = {"start": DAY, "end": DAY}
+    message = await site.send("当天营业额", ("query_ledger", dates), "当天休息")
+    assert "2025-11-12 营业 €300" in message["text"] and "休息" not in message["text"]
+    assert "私人记录" not in str(site.model.sent[-1][0])
+    assert "weather" not in json.loads(site.model.sent[-1][0][-1]["content"])["rows"][0]
+    detail = await site.send(
+        "当天事件和天气", ("query_ledger", {**dates, "details": True}), "当天是阴天"
+    )
+    assert "私人记录" in detail["text"] and "记录天气「晴」" in detail["text"]
+    assert "阴天" not in detail["text"]
 
 
 async def test_multi_day_edit_and_explicit_per_card_confirmation(site):

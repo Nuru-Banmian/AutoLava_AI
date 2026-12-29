@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.action_common import change, euro, field
+from app.assistant.settlement_match import company_matches
 from app.models.identity import Store, User
 from app.models.settlement import SettlementRecord
 from app.schemas.settlement import parse_month
@@ -17,14 +18,11 @@ _LIMIT = 30
 async def _candidates(
     session: AsyncSession, store: Store, kind: str, match: dict
 ) -> dict[str, dict]:
-    name = " ".join(match["company_name"].split())
-    if not name:
-        raise HTTPException(422, "请提供已登记的结算公司名称")
     status = "pending" if kind == "settlement_confirm" else "confirmed"
     query = select(SettlementRecord).where(
         SettlementRecord.store_id == store.id,
         SettlementRecord.status == status,
-        SettlementRecord.company_name.collate("NOCASE") == name,
+        company_matches(match["company_name"]),
     )
     if "opening_month" in match:
         try:

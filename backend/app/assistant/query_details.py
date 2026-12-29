@@ -11,10 +11,15 @@ from app.assistant.query_arguments import ONE_DAY, Ledger, Settlements
 from app.assistant.query_results import (
     analysis_link,
     coverage_text,
+    day_text,
+    details_text,
     ledger_link,
     money,
     page_info,
+    quoted,
+    wash_text,
 )
+from app.assistant.settlement_match import company_matches
 from app.models.identity import Store, User
 from app.models.ledger import StoreDailyRecord
 from app.models.settlement import SettlementRecord
@@ -65,6 +70,8 @@ async def ledger(
     start, end = args.dates(today, notes)
     if args.item_offset and start != end:
         raise HTTPException(422, "续查分类请指定单个日期，即 start 与 end 相同")
+    if args.item_offset and not args.details:
+        raise HTTPException(422, "续查分类请同时开启 details")
     model = StoreDailyRecord
     columns = [model.date, model.identity, model.is_open, model.daily_revenue]
     if args.include_wash:
@@ -85,10 +92,9 @@ async def ledger(
             matches.append((day, status, record))
 
     # Include the correct historical category configuration only for the displayed days.
-    details = args.details or start == end
-    page = matches[args.offset : args.offset + (4 if details else 31)]
+    page = matches[args.offset : args.offset + (4 if args.details else 31)]
     full = {}
-    if details and page:
+    if args.details and page:
         full = {
             record.date: record
             for record in await session.scalars(
@@ -108,7 +114,7 @@ async def ledger(
         }
         if args.include_wash:
             row["wash_count"] = record.wash_count if record else None
-        if details:
+        if args.details:
             row.update(await _ledger_details(session, store, day, full.get(day), args.item_offset))
             characters += len(json.dumps(row, ensure_ascii=False))
             if characters > 15_000 and rows:
@@ -154,10 +160,18 @@ async def ledger(
             "total_wash_count": count,
             "average_per_car": rounded_average(revenue, count) if count else None,
         }
-    status = args.status or (rows[0]["status"] if start == end and rows else "")
+    status = f"筛选「{args.status}」" if args.status else ""
     label = f"{start} 至 {end}" if start != end else str(start)
-    summary = f"{label} {status}台账合计 {money(amount)}。整个区间{coverage_text(coverage)}。"
-    return data, evidence, summary + data.get("page_note", "")
+    summary = (
+        f"{label} {status}台账合计 {money(amount)}，"
+        f"经营日均台账营业额 {money(data['average_revenue'])}。"
+        f"整个区间{coverage_text(coverage)}。"
+    )
+    if args.include_wash:
+        summary += "\n" + wash_text(data["wash"], data["operating_days"])
+    summary += data.get("page_note", "") + "".join(n for n in notes if "item_offset" not in n)
+    summary += details_text([day_text(row) for row in rows])
+    return data, evidence, summary
 
 
 async def settlements(
@@ -188,7 +202,7 @@ async def settlements(
     if args.status != "all":
         filters.append(record.status == args.status)
     if args.company_name:
-        filters.append(record.company_name == " ".join(args.company_name.split()))
+        filters.append(company_matches(args.company_name))
 
     totals = (
         await session.execute(
@@ -258,4 +272,14 @@ async def settlements(
     if args.status != "pending":
         data["confirmed_settlement_income"] = amounts.get("confirmed", 0)
         summary.append("已确认 " + money(data["confirmed_settlement_income"]))
-    return data, evidence, "，".join(summary) + "。" + data.get("page_note", "")
+    text = "，".join(summary) + "。" + data.get("page_note", "")
+    text += details_text(
+        [
+            f"{r['opening_month']} {quoted(r['company_name'])} #{r['record_id']} "
+            f"{'待到账' if r['status'] == 'pending' else '已确认'} {money(r['amount'])}"
+            for r in rows
+        ]
+    )
+    if args.status != "confirmed":
+        text += "\n待到账应收款不计入收入，无法据此判断逾期。"
+    return data, evidence, text

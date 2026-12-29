@@ -74,7 +74,7 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
   await button(page, "本月收入怎么构成").click();
   await expect(page.getByLabel("提问", { exact: true })).toHaveValue("本月收入怎么构成");
   await ask(page, "比较这两个月");
-  await expect(page.getByText(/少了 900 欧/)).toBeVisible();
+  await expect(page.getByText(/总收入差额 −€900/)).toBeVisible();
   await fits(page);
   await ask(page, "12 号改成 510 欧");
   await button(page, "编辑草稿").click();
@@ -86,14 +86,14 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
   try {
     await login(other, username);
     await button(other, "问 AI").click();
-    await expect(other.getByText(/少了 900 欧/)).toBeVisible();
+    await expect(other.getByText(/总收入差额 −€900/)).toBeVisible();
     await fits(other);
     await button(other, "确认保存").click();
     await expect(other.getByText(/每日台账已修改/)).toBeVisible();
     await expect(page.getByText(/每日台账已修改/)).toBeVisible({ timeout: 15_000 });
     expect((await (await request.get(path + day)).json()).daily_revenue).toBe(520);
     await ask(page, "现在差多少");
-    await expect(page.getByText(/少了 380 欧/)).toBeVisible();
+    await expect(page.getByText(/总收入差额 −€380/)).toBeVisible();
     await ask(page, "记住我的偏好");
     await button(page, "记住").click();
     await expect(page.getByText("已记住。", { exact: true })).toBeVisible();

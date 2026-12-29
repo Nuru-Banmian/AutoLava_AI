@@ -63,6 +63,54 @@ def coverage_text(coverage: dict) -> str:
     )
 
 
+def wash_text(wash: dict, operating_days: int) -> str:
+    days = wash["covered_days"]
+    coverage = "（覆盖不完整）" if days < operating_days else ""
+    count = wash["total_wash_count"]
+    total = "暂无数量" if count is None else f"合计 {count} 辆"
+    ticket = money(wash["average_per_car"]) if count else "暂不可用"
+    return (
+        f"洗车数量覆盖 {days}/{operating_days} 个经营日{coverage}，{total}，平均每车收入 {ticket}。"
+    )
+
+
+def quoted(value: str, limit: int = 80) -> str:
+    """Keep untrusted record text visibly separate from the computed amounts."""
+    clean = " ".join(value.split()).replace("「", "“").replace("」", "”")
+    return "「" + clean[:limit] + ("…" if len(clean) > limit else "") + "」"
+
+
+def day_text(row: dict) -> str:
+    line = f"{row['date']} {row['status']}"
+    if row["daily_revenue"] is not None:
+        line += " " + money(row["daily_revenue"])
+    if row.get("wash_count") is not None:
+        line += f"，洗车 {row['wash_count']} 辆"
+    if row.get("weather"):
+        line += "，记录天气" + quoted(row["weather"])
+    if row.get("activity"):
+        line += "，事件" + quoted(row["activity"])
+    for item in row.get("items", []):
+        label = "收入分类" if item["include_in_total"] else "其他数据（不计入总额）"
+        line += f"，{label}{quoted(item['name'])} {money(item['amount'])}"
+    if "item_page" in row:
+        line += "。分类" + row["item_page"]["page_note"] + "请打开原记录核对。"
+    return line
+
+
+def details_text(lines: list[str]) -> str:
+    # Longer sets already have dated evidence links. Keep the chat readable
+    # and tell the administrator precisely which subset is shown in the prose.
+    if not lines:
+        return ""
+    note = (
+        f"以下列出本页 {len(lines)} 项中的前 6 项，可打开依据查看其余记录。\n"
+        if len(lines) > 6
+        else ""
+    )
+    return "\n" + note + "\n".join(lines[:6])
+
+
 def analysis_link(start: date, end: date) -> dict:
     return {
         "kind": "analysis",

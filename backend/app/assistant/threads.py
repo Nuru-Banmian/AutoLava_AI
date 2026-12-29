@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -89,6 +89,10 @@ def disabled(store: Store) -> set[str]:
     return flags
 
 
+def restricted_turn(turn: AssistantTurn, hidden: set[str]) -> bool:
+    return any(tag.removeprefix("history:") in hidden for tag in turn.sensitive)
+
+
 def finish(turn: AssistantTurn, status: str, answer: str) -> None:
     turn.status = status
     turn.answer = answer
@@ -152,9 +156,17 @@ async def cards_for(
 ) -> dict[int, list[ActionCard]]:
     by_turn: dict[int, list[ActionCard]] = {turn.id: [] for turn in turns}
     if by_turn:
+        # SQLite may reuse an integer row id after a clear. Bind the card to the
+        # exact request and owner thread originally selected, even for history.
+        identities = [(t.id, t.thread_id, t.request_id) for t in turns]
         cards = await session.scalars(
             select(ActionCard)
-            .where(ActionCard.turn_id.in_(list(by_turn)))
+            .join(AssistantTurn)
+            .where(
+                tuple_(AssistantTurn.id, AssistantTurn.thread_id, AssistantTurn.request_id).in_(
+                    identities
+                )
+            )
             .order_by(ActionCard.position)
             .execution_options(populate_existing=True)
         )
@@ -185,7 +197,7 @@ def _card_view(card: ActionCard, store: Store) -> AssistantCard | None:
 
 
 def _messages(turn: AssistantTurn, cards: list[ActionCard], store: Store) -> list[AssistantMessage]:
-    restricted = not disabled(store).isdisjoint(turn.sensitive)
+    restricted = restricted_turn(turn, disabled(store))
     visible_cards = [item for card in cards if (item := _card_view(card, store)) is not None]
     return [
         AssistantMessage(
@@ -218,6 +230,15 @@ def _messages(turn: AssistantTurn, cards: list[ActionCard], store: Store) -> lis
 
 async def read_thread(
     session: AsyncSession, owner: Owner, *, limit: int = 40, before: str | None = None
+) -> AssistantThreadView:
+    # Legacy SQLite SELECTs alone do not start a transaction. Pin authorization,
+    # the epoch, messages, card decisions and memories to one read snapshot.
+    async with session.begin_nested():
+        return await _thread_snapshot(session, owner, limit, before)
+
+
+async def _thread_snapshot(
+    session: AsyncSession, owner: Owner, limit: int, before: str | None
 ) -> AssistantThreadView:
     scope = await scope_for(session, owner)
     thread_id = scope.thread.id
