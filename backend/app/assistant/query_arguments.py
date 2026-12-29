@@ -131,12 +131,12 @@ TOOLS = {
     "query_analytics": (
         Analysis,
         "经营分析、收入、对比、分类、星期、记录天气和趋势。可选 period 或 start/end，"
-        "默认本月至今。compare 用 last_month 比完整上月、previous_same_period 比上月同期，"
+        "默认页面区间，无页面区间时为本月至今。compare 用 last_month 比完整上月、previous_same_period 比上月同期，"
         "也可给 compare_start/compare_end。趋势图用 group_by=day 或 month。",
     ),
     "query_ledger": (
         Ledger,
-        "逐日查台账，可按状态筛选。period 或 start/end，默认本月至今。"
+        "逐日查台账，可按状态筛选。period 或 start/end，默认页面区间，无页面区间时为本月至今。"
         "单日用相同 start/end 并返回明细。看完整趋势时不设 status。",
     ),
     "query_settlements": (

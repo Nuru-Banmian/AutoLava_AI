@@ -48,6 +48,16 @@ async def test_offline_and_privacy(site, monkeypatch):
             site.base + "/messages",
             json={
                 "epoch": site.epoch,
+                "request_id": "attached",
+                "text": "测试sk-example0123456789",
+            },
+        )
+    ).status_code == 422
+    assert (
+        await site.desktop.post(
+            site.base + "/messages",
+            json={
+                "epoch": site.epoch,
                 "request_id": "secret",
                 "text": "密码是 example",
             },
@@ -67,6 +77,42 @@ async def test_offline_and_privacy(site, monkeypatch):
     )
     assert result.status_code == 503 and (await site.get())["messages"] == []
     assert (await site.desktop.get("/api/stores/accessible")).status_code == 200
+
+
+async def test_implicit_page_dates_apply_only_to_queries_and_explicit_dates_win(site):
+    await site.save("2025-03-03", 188)
+    await site.save("2025-04-01", 723)
+    window = dict(start="2025-03-01", end="2025-03-31")
+    await site.send("这段时间怎么样？", ("query_analytics", {}), "三月", **window)
+    current = json.loads(site.model.sent[-1][0][-1]["content"])["current"]
+    assert current["start"] == window["start"] and current["end"] == window["end"]
+    assert current["total_income"] == 188
+    await site.send(
+        "四月一号呢？",
+        ("query_ledger", {"start": "2025-04-01", "end": "2025-04-01"}),
+        "四月",
+        **window,
+    )
+    ledger = json.loads(site.model.sent[-1][0][-1]["content"])
+    assert ledger["daily_ledger_revenue"] == 723
+    draft = await site.send(
+        "改一下", ("prepare_ledger_save", {"daily_revenue": 100}), "哪天？", **window
+    )
+    missing = draft["cards"][0]
+    assert missing["status"] == "incomplete"
+    assert missing["fields"][0]["key"] == "date" and not missing["fields"][0]["value"]
+    await site.decide(missing, expected=422)
+
+
+async def test_redaction_keeps_tool_and_history_json_well_formed(site):
+    async with site.sessions.begin() as session:
+        (await session.get(Store, 1)).name = "店名密码是example-private"
+    await site.send("看看今天的经营情况", ("query_analytics", {}), "好")
+    messages = site.model.sent[-1][0]
+    context = json.loads(messages[1]["content"].split("\n", 1)[1])
+    tool = json.loads(messages[-1]["content"])
+    assert context["门店"] == tool["store"] == "店名[已遮蔽]"
+    assert "example-private" not in str(messages)
 
 
 async def test_memory_suggestions_never_auto_accept_and_clear_keeps_confirmed_only(site):

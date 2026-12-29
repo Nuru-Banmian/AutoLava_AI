@@ -8,9 +8,9 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.actions import merge_ledger_arguments, prepare_action
-from app.assistant.context import RuntimeContext, json_text
+from app.assistant.context import RuntimeContext, json_text, model_json
 from app.assistant.deepseek import ModelError, ToolCall
-from app.assistant.memory import prepare_memory, redact
+from app.assistant.memory import prepare_memory
 from app.assistant.queries import run_query
 from app.assistant.threads import Scope
 
@@ -90,7 +90,7 @@ class TurnTools:
                 data = await self._draft(session, scope, call.name, arguments)
             else:
                 data = await self._query(session, scope, call.name, arguments)
-            content = redact(json_text(data))
+            content = model_json(data)
         except HTTPException as exc:
             # These are validated tool-level failures. Authorization of the conversation
             # itself is checked independently before each tool, API call and final write.
@@ -98,11 +98,17 @@ class TurnTools:
                 raise
             detail = exc.detail if isinstance(exc.detail, str) else "无法完成这一步，请核对条件。"
             _add_unique(self.errors, [detail])
-            content = json_text({"error": detail, "completed": False})
+            content = model_json({"error": detail, "completed": False})
         self.used += len(content)
         return {"role": "tool", "tool_call_id": call.id, "content": content}
 
     async def _query(self, session: AsyncSession, scope: Scope, name: str, arguments: dict) -> dict:
+        if (
+            name in {"query_analytics", "query_ledger"}
+            and self.context.page_range
+            and all(arguments.get(k) is None for k in ("period", "start", "end"))
+        ):
+            arguments = {**arguments, **self.context.page_range}
         outcome = await run_query(session, scope.store, scope.user, name, arguments, self.cache)
         data = outcome["data"]
         size = len(json_text(data))

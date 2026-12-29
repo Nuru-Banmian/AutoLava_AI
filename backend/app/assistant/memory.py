@@ -35,7 +35,7 @@ MEMORY_TOOL = {
 }
 
 _SECRET = re.compile(
-    r"(?i)\b(?:sk-[\w-]{12,}|ghp_\w{12,}|github_pat_\w{12,}|eyJ[\w-]{12,}\.[\w-]{8,}\."
+    r"(?i)(?<![a-z0-9_])(?:sk-[\w-]{12,}|ghp_\w{12,}|github_pat_\w{12,}|eyJ[\w-]{12,}\.[\w-]{8,}\."
     r"[\w-]{8,}|bearer\s+[\w.-]{8,})|(?:密码|密钥|口令|password|api[_ -]?key|token)\s*"
     r"(?:是|为|[=：:])\s*\S+"
 )

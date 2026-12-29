@@ -1,7 +1,10 @@
 """Small, bounded client for DeepSeek's OpenAI-compatible tool protocol."""
 
+import asyncio
 import json
 from dataclasses import dataclass, field
+from functools import lru_cache
+from ssl import SSLContext
 
 import httpx
 
@@ -11,6 +14,13 @@ COMPLETIONS_URL = "https://api.deepseek.com/chat/completions"
 MAX_CONTENT = 12_000
 MAX_CALLS = 12
 MAX_ARGUMENTS = 8_192
+
+
+@lru_cache(maxsize=1)
+def _tls_context() -> SSLContext:
+    # Loading trust roots can block for seconds on Windows. Reuse the verified
+    # context across requests without sharing client cookies or authorization.
+    return httpx.create_ssl_context()
 
 
 class ModelError(Exception):
@@ -72,9 +82,11 @@ class Reply:
 async def _read_response(response: httpx.Response) -> Reply:
     reply = Reply()
     if "application/json" in response.headers.get("content-type", ""):
-        raw = await response.aread()
-        if len(raw) > 512_000:
-            raise ModelError("模型返回过大，请缩小查询范围。")
+        raw = bytearray()
+        async for part in response.aiter_bytes():
+            if len(raw) + len(part) > 512_000:
+                raise ModelError("模型返回过大，请缩小查询范围。")
+            raw.extend(part)
         choice = json.loads(raw)["choices"][0]
         reply.append(choice["message"])
         reply.validate(choice["finish_reason"])
@@ -124,7 +136,8 @@ async def complete(messages: list[dict], tools: list[dict]) -> Reply:
         "stream": True,
     }
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(45, connect=10)) as client:
+        tls = await asyncio.to_thread(_tls_context)
+        async with httpx.AsyncClient(verify=tls, timeout=httpx.Timeout(45, connect=10)) as client:
             async with client.stream(
                 "POST",
                 COMPLETIONS_URL,
