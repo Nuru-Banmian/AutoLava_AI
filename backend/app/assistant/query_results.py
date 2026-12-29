@@ -2,6 +2,34 @@
 
 from datetime import date
 
+INCOME_METRICS = {
+    "total_income": "总收入",
+    "daily_ledger_revenue": "台账营业额",
+    "confirmed_settlement_income": "已确认结算",
+    "average_revenue": "经营日均台账营业额",
+    "monthly_average_income": "月度日均收入",
+}
+DAY_METRICS = {
+    "operating_days": "经营日（天）",
+    "statistical_days": "已统计（天）",
+    "missing_record_days": "未录入（天）",
+    "unreported_days": "未统计（天）",
+    "rest_days": "休息（天）",
+}
+WASH_METRICS = {
+    "total_wash_count": "洗车数（辆）",
+    "covered_days": "洗车数覆盖（天）",
+    "average_per_car": "平均每车收入",
+}
+
+
+def period_metrics(data: dict) -> dict:
+    metrics = {key: data[key] for key in INCOME_METRICS}
+    metrics.update({key: data["coverage"][key] for key in DAY_METRICS})
+    if "wash" in data:
+        metrics.update({key: data["wash"][key] for key in WASH_METRICS})
+    return metrics
+
 
 def money(value: int | None, *, signed: bool = False) -> str:
     if value is None:

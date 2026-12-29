@@ -5,7 +5,14 @@ from datetime import datetime
 from fastapi import HTTPException
 
 from app.assistant.query_arguments import Display
-from app.assistant.query_results import coverage_text, money
+from app.assistant.query_results import (
+    DAY_METRICS,
+    INCOME_METRICS,
+    WASH_METRICS,
+    coverage_text,
+    money,
+    period_metrics,
+)
 
 
 def _block(
@@ -31,13 +38,18 @@ def _period(data: dict) -> str:
     return start if start == end else f"{start} 至 {end}"
 
 
+def _percent(rate: float | None) -> str | None:
+    if rate is None:
+        return None
+    return f"{rate:.2f}".rstrip("0").rstrip(".") + "%"
+
+
 def _comparison_columns(columns: list[str], cells: list[list], rows: list[dict]) -> None:
     if not rows or "delta" not in rows[0]:
         return
     columns.extend(["对比差额", "变化率"])
     for cell, row in zip(cells, rows):
-        rate = row["change_percent"]
-        cell.extend([money(row["delta"], signed=True), f"{rate:g}%" if rate is not None else None])
+        cell.extend([money(row["delta"], signed=True), _percent(row["change_percent"])])
 
 
 def _daily(display: Display, data: dict, note: str) -> list[dict]:
@@ -88,47 +100,40 @@ def _daily(display: Display, data: dict, note: str) -> list[dict]:
     return blocks
 
 
+def _summary_table(data: dict, note: str) -> dict:
+    current = period_metrics(data["current"])
+    previous = period_metrics(data["previous"]) if "previous" in data else None
+    columns = ["指标", "本期"]
+    dates = f"本期 {_period(data['current'])}。"
+    if previous:
+        columns.extend(["对比期", "差额", "变化率"])
+        dates += f"对比期 {_period(data['previous'])}。"
+    rows = []
+    labels = INCOME_METRICS | DAY_METRICS | WASH_METRICS
+    for key, value in current.items():
+        is_money = key in INCOME_METRICS or key == "average_per_car"
+        row = [labels[key], money(value) if is_money else value]
+        if previous:
+            before, diff = previous[key], data["delta"][key]
+            row.extend(
+                [
+                    money(before) if is_money else before,
+                    money(diff, signed=True) if is_money else diff,
+                    _percent(data["change_percent"][key]),
+                ]
+            )
+        rows.append(row)
+    return _block("table", "收入与台账覆盖", columns, rows, dates + note)
+
+
 def _summary(display: Display, data: dict, note: str) -> list[dict]:
     if display == "line":
         raise HTTPException(422, "汇总无逐日序列，趋势请用 group_by=day 或 month 重新查询")
+    if display == "table":
+        return [_summary_table(data, note)]
     periods = [data["current"]]
     if "previous" in data:
         periods.insert(0, data["previous"])
-    if display == "table":
-        columns = [
-            "区间",
-            "总收入",
-            "台账",
-            "已确认结算",
-            "经营日",
-            "经营日均台账营业额",
-            "月度日均收入",
-            "未统计（天）",
-            "未录入（天）",
-        ]
-        if "wash" in periods[0]:
-            columns.extend(["洗车数（辆）", "覆盖经营日", "平均每车收入"])
-        rows = []
-        for p in periods:
-            coverage = p["coverage"]
-            row = [
-                _period(p),
-                money(p["total_income"]),
-                money(p["daily_ledger_revenue"]),
-                money(p["confirmed_settlement_income"]),
-                coverage["operating_days"],
-                money(p["average_revenue"]),
-                money(p["monthly_average_income"]),
-                coverage["unreported_days"],
-                coverage["missing_record_days"],
-            ]
-            if "wash" in p:
-                wash = p["wash"]
-                row.extend(
-                    [wash["total_wash_count"], wash["covered_days"], money(wash["average_per_car"])]
-                )
-            rows.append(row)
-        return [_block(display, "收入与台账覆盖", columns, rows, note)]
     rows = [
         [_period(p), p["total_income"], p["daily_ledger_revenue"], p["confirmed_settlement_income"]]
         for p in periods
@@ -164,6 +169,8 @@ def _summary(display: Display, data: dict, note: str) -> list[dict]:
 
 def _group(display: Display, group: str, data: dict, note: str) -> list[dict]:
     note += data.get("page_note", "")
+    if display == "line" and group not in ("day", "month"):
+        raise HTTPException(422, "分类、星期和天气请使用柱状图或表格")
     if not data["rows"]:
         return []
     if group == "day":
@@ -207,8 +214,6 @@ def _group(display: Display, group: str, data: dict, note: str) -> list[dict]:
                 statuses=[f"{_period(r)}，经营 {r['operating_days']} 天" for r in rows],
             )
         ]
-    if display == "line":
-        raise HTTPException(422, "分类、星期和天气请使用柱状图或表格")
     if group == "category":
         blocks = []
         for included, title in [(True, "收入构成"), (False, "其他数据（不计入总额）")]:

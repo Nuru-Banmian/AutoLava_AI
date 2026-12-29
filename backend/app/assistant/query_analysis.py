@@ -8,7 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.query_arguments import ONE_DAY, Analysis, Period, month_end
-from app.assistant.query_results import analysis_link, coverage_text, ledger_link, money, page_info
+from app.assistant.query_results import (
+    analysis_link,
+    coverage_text,
+    ledger_link,
+    money,
+    page_info,
+    period_metrics,
+)
 from app.models.identity import Store
 from app.models.ledger import StoreDailyRecord
 from app.services.analytics import AnalyticsService
@@ -174,33 +181,10 @@ async def _period(
     return data, rows
 
 
-def _metrics(data: dict) -> dict:
-    amount_keys = (
-        "total_income",
-        "daily_ledger_revenue",
-        "confirmed_settlement_income",
-        "average_revenue",
-        "monthly_average_income",
-    )
-    metrics = {key: data[key] for key in amount_keys}
-    for key in (
-        "operating_days",
-        "statistical_days",
-        "missing_record_days",
-        "unreported_days",
-        "rest_days",
-    ):
-        metrics[key] = data["coverage"][key]
-    if "wash" in data:
-        for key in ("total_wash_count", "covered_days", "average_per_car"):
-            metrics[key] = data["wash"][key]
-    return metrics
-
-
 def _compare(current: dict, previous: dict) -> tuple[dict, dict]:
     delta, rate = {}, {}
-    baseline = _metrics(previous)
-    for key, now in _metrics(current).items():
+    baseline = period_metrics(previous)
+    for key, now in period_metrics(current).items():
         before = baseline[key]
         diff = now - before if before is not None and now is not None else None
         delta[key] = diff

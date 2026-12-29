@@ -52,8 +52,18 @@ def calculate(expression: str) -> dict:
     except ZeroDivisionError:
         raise HTTPException(422, "除数不能为零") from None
 
-    # Only round once, at display time. Keep terminating decimals and large integers exact.
+    # A reduced fraction terminates iff the denominator contains only factors 2 and 5.
+    denominator = result.denominator
+    places = 0
+    for prime in (2, 5):
+        power = 0
+        while denominator % prime == 0:
+            denominator //= prime
+            power += 1
+        places = max(places, power)
+    approximate = denominator != 1
     with localcontext() as context:
-        context.prec = max(28, len(str(abs(result.numerator))))
+        digits = len(str(abs(result.numerator) // result.denominator))
+        context.prec = max(28, digits + (12 if approximate else places))
         decimal = Decimal(result.numerator) / Decimal(result.denominator)
-    return {"result": format(decimal, "f"), "approximate": Fraction(decimal) != result}
+    return {"result": format(decimal, "f"), "approximate": approximate}

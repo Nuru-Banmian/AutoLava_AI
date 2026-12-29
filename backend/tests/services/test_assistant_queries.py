@@ -419,6 +419,7 @@ async def test_reject_untrusted_model_parameters_and_calls_without_publishing_sn
         ("query_ledger", {"status": "未统计", "display": "line"}),
         ("query_settlements", {"opening_month": "9999-05"}),
         ("query_settlements", {"opening_month": "2024-13"}),
+        ("query_settlements", {"start_month": "2024-06"}),
         ("query_settlements", {"company_name": "    "}),
         ("query_settlements", {"status": "revoked"}),
         ("query_settlements", {"start_month": "2024-02", "end_month": "2024-01"}),
@@ -452,6 +453,7 @@ async def test_rules_and_restricted_decimal_math_have_no_business_rows(shop):
     assert "11223344" not in str(rules)
     for expression, expected in [
         ("0.1+0.2", "0.3"),
+        ("1/1125899906842624", "0.00000000000000088817841970012523233890533447265625"),
         ("1/3*3", "1"),
         ("（3－2）×8÷2", "4"),
         ("-((10+2)*5) / (2+2)", "-15"),
@@ -494,7 +496,8 @@ async def test_group_deltas_use_matching_snapshots_and_never_infer_a_missing_bas
         assert first["previous_operating_day_count"] == 1
         assert new["change_percent"] is None and new["delta"] is None
         assert result["blocks"][0]["rows"][0][-2:] == ["−€100", "-50%"]
-    category = await shop.query(**args, group_by="category")
+    category = await shop.query(**args, group_by="category", display="table")
+    assert category["blocks"][0]["rows"] == [["现金", "€140", "−€60", "-30%"]]
     (current,) = category["data"]["current"]["rows"]
     assert current["previous_amount"] == 200
     assert current["delta"] == -60 and current["change_percent"] == -30
@@ -545,3 +548,58 @@ async def test_settlement_only_month_has_unknown_ledger_and_no_income_growth_cla
     assert data["previous"]["total_income"] == 100
     assert data["change_percent"]["total_income"] is None
     assert data["change_percent"]["confirmed_settlement_income"] == 20
+
+
+async def test_compact_tables_and_charts_reuse_snapshot_periods_values_and_units(shop):
+    shop.day("2024-08-01", 900, wash_count=3)
+    shop.day("2024-09-01", 1000, wash_count=5)
+    shop.invoice("2024-09", 200)
+    args = {"start": "2024-09-01", "end": "2024-09-30", "include_wash": True}
+    result = await shop.query(**args, compare="last_month", display="table")
+    (table,) = result["blocks"]
+    assert table["columns"] == ["指标", "本期", "对比期", "差额", "变化率"]
+    assert "2024-09-01 至 2024-09-30" in table["note"] and "2024-08-31" in table["note"]
+    assert ["总收入", "€1.200", "€900", "+€300", "33.33%"] in table["rows"]
+    assert ["洗车数（辆）", 5, 3, 2, "66.67%"] in table["rows"]
+    assert ["平均每车收入", "€200", "€300", "−€100", "-33.33%"] in table["rows"]
+    assert ["已确认结算", "€200", "€0", "+€200", None] in table["rows"]
+    snapshot = result["data"]["snapshot_id"]
+    chart = await shop.query("show_chart", snapshot_id=snapshot, display="bar")
+    assert [block["unit"] for block in chart["blocks"]] == ["€", "辆"]
+    assert [r[1] for r in chart["blocks"][1]["rows"]] == [3, 5]
+    with pytest.raises(HTTPException, match="逐日序列"):
+        await shop.query("show_chart", snapshot_id=snapshot, display="line")
+    by_month = await shop.query(**args, group_by="month", display="table")
+    assert by_month["blocks"][0]["rows"] == [["2024-09", "€1.200", "€1.000", "€200", 1, "€1.200"]]
+    daily = await shop.query("query_ledger", **args, display="table")
+    assert daily["blocks"][0]["rows"][0] == ["2024-09-01", "营业", "€1.000", 5]
+    empty = await shop.query("query_ledger", **args, status="休息", display="table")
+    assert empty["blocks"] == [] and empty["data"]["total"] == 0
+    with pytest.raises(HTTPException, match="柱状图"):
+        await shop.query(**args, group_by="weather", display="line")
+    invoices = await shop.query("query_settlements", start_month="2024-08", end_month="2024-09")
+    with pytest.raises(HTTPException, match="表格"):
+        await shop.query("show_chart", snapshot_id=invoices["data"]["snapshot_id"], display="bar")
+
+
+async def test_empty_and_out_of_range_queries_do_not_fabricate_values(shop):
+    current = await shop.query("query_ledger", period="today")
+    assert current["data"]["rows"][0]["status"] == "未录入"
+    previous = await shop.query(period="last_month", group_by="weather", display="table")
+    assert previous["blocks"] == []
+    beyond = await shop.query("query_ledger", period="today", offset=100)
+    assert beyond["data"]["rows"] == []
+    assert "超出范围" in beyond["data"]["page_note"]
+    empty = await shop.query(period="last_month", display="table", include_wash=True)
+    assert ["总收入", "暂无数据"] in empty["blocks"][0]["rows"]
+    assert ["平均每车收入", "暂无数据"] in empty["blocks"][0]["rows"]
+    with pytest.raises(HTTPException, match="跨月"):
+        await shop.query(start="2024-01-01", end="2024-02-01", compare="last_month")
+    with pytest.raises(HTTPException, match="起始日"):
+        await shop.query(start="2024-03-30", end="2024-03-31", compare="previous_same_period")
+    with pytest.raises(HTTPException, match="超出"):
+        await shop.query(start="0001-01-01", end="0001-01-31", compare="last_month")
+    with pytest.raises(HTTPException, match="汇总"):
+        await shop.query(offset=2)
+    with pytest.raises(HTTPException, match="单个日期"):
+        await shop.query("query_ledger", start="2024-01-01", end="2024-02-01", item_offset=1)
