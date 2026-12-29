@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import deepseek
 from app.assistant.answers import final_answer, partial_answer
+from app.assistant.calendar import calendar_answer
 from app.assistant.cards import create_card
 from app.assistant.context import build_context, configuration
 from app.assistant.memory import contains_secret
@@ -101,6 +102,10 @@ async def _begin(
         )
         session.add(turn)
         await session.flush()
+        if answer := calendar_answer(body.text, turn.created_at, scope.store.timezone):
+            turn.progress = ["核对门店当地时间"]
+            finish(turn, "done", answer)
+            return None
         if invoice_maintenance(body.text):
             await _invoice_page(session, scope, turn)
             return None

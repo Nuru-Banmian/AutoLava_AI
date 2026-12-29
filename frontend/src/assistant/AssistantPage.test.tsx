@@ -179,6 +179,39 @@ it("retains an unsent question on conflict and retries with one request id", asy
   expect(sent[0].request_id).toBe(first?.request_id);
 });
 
+it("shows the accepted question before the regular progress poll while the model is still busy", async () => {
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  server.use(http.post(path + "/messages", async ({ request }) => {
+    const body = await request.json() as Question;
+    sent.push(body);
+    const question = message({ ...body, id: "q", role: "user" });
+    thread = history(question, message({
+      request_id: body.request_id, status: "running", text: "", progress: ["正在理解问题"],
+    }));
+    thread.active_request = body.request_id;
+    await gate;
+    thread = history(question, message({ request_id: body.request_id, text: "已回复" }));
+    return HttpResponse.json(thread);
+  }));
+  open();
+  const box = await textBox();
+  fireEvent.change(box, { target: { value: "需要时间的提问" } });
+  click("发送");
+  try {
+    await screen.findByText("正在理解问题", { selector: "span" }, { timeout: 1000 });
+    expect(screen.getByText("需要时间的提问")).toBeVisible();
+    expect(box).toHaveValue("");
+    fireEvent.change(box, { target: { value: "下一条草稿" } });
+  } finally {
+    finish();
+  }
+  await screen.findByText("已回复");
+  expect(box).toHaveValue("下一条草稿");
+  expect(sent).toHaveLength(1);
+  expect(screen.getAllByText("需要时间的提问")).toHaveLength(1);
+});
+
 it("syncs live progress on refocus, stops a specific turn and discards its late response", async () => {
   let resolve!: () => void;
   const gate = new Promise<void>(done => { resolve = done; });

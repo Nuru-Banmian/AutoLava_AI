@@ -75,6 +75,25 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 }
 
+test("询问星期直接显示门店当地日期，刷新后仍可查看", async ({ page, request }) => {
+  const { username } = await fixtures(request);
+  await login(page, username);
+  await button(page, "问 AI").click();
+  await page.getByLabel("提问", { exact: true }).fill("今天是星期几？");
+  const answer = page.getByText(/按门店当地时间，今天是 \d+年\d+月\d+日，星期[一二三四五六日]。/);
+  await test.step("点击发送到显示星期", async () => {
+    await button(page, "发送").click();
+    await answer.waitFor({ state: "visible" });
+  });
+  await expect(page.getByLabel("提问", { exact: true })).toHaveValue("");
+  await page.getByText("查看核对过程", { exact: true }).click();
+  await expect(page.getByText("核对门店当地时间", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(answer).toHaveCount(1);
+  await expect(answer).toBeVisible();
+  await fits(page);
+});
+
 test("两端在同一段对话中查账、修改草稿、提交、复查和独立清空记忆", async ({
   page, request, browser, baseURL,
 }) => {

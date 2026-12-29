@@ -168,6 +168,7 @@ export function useAssistantThread(storeId: number, ownerId: number, initialCoun
     interruptRead();
     const controller = new AbortController();
     const pending = { id: question.request_id, controller, posted: false };
+    let firstProgress: number | undefined;
     sending.current = pending;
     setSendingId(question.request_id);
     setError("");
@@ -175,6 +176,14 @@ export function useAssistantThread(storeId: number, ownerId: number, initialCoun
       await checkLogin(ownerId, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]));
       if (controller.signal.aborted || scope !== currentSessionScope()) return;
       pending.posted = true;
+      // Show the server-accepted question quickly on slow turns. Fast local
+      // answers finish first and cancel this read without an extra request.
+      firstProgress = window.setTimeout(() => {
+        if (sending.current === pending && !controller.signal.aborted
+            && document.visibilityState !== "hidden" && !latest.current?.active_request) {
+          void refresh();
+        }
+      }, 180);
       // Allow the configured server deadline (up to 180s) to return a durable result.
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(195_000)]);
       const response = await requestThread(base + "/messages", ownerId, signal, { ...question, epoch: original.epoch });
@@ -192,6 +201,7 @@ export function useAssistantThread(storeId: number, ownerId: number, initialCoun
       interruptRead();
       await refresh();
     } finally {
+      window.clearTimeout(firstProgress);
       if (sending.current?.controller === controller) {
         sending.current = null;
         if (live.current) setSendingId("");
