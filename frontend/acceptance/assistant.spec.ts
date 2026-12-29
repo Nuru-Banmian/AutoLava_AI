@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 const password = "ci-acceptance-password";
 const day = "2025-11-12";
 
-async function fixtures(request: APIRequestContext) {
+async function fixtures(request: APIRequestContext, pendingAmount = 300) {
   const session = await request.post("/api/auth/login", { data: { username: "ci-owner", password } });
   expect(session.ok()).toBe(true);
   const shop = await request.post("/api/admin/stores", { data: {
@@ -23,7 +23,9 @@ async function fixtures(request: APIRequestContext) {
   } });
   expect(user.ok()).toBe(true);
   const path = "/api/ledger/" + id + "/";
-  for (const [date, amount] of [["2025-10-01", 9000], ["2025-11-01", 8100], [day, null]] as const) {
+  for (const [date, amount] of [
+    ["2025-10-01", 7800], ["2025-11-01", 7600], [day, null], ["2025-11-13", null],
+  ] as const) {
     const config = await request.get(path + date + "/form-config");
     const saved = await request.put(path + date, { data: {
       expected_identity: null, expected_revision: null, daily_revenue: amount,
@@ -33,9 +35,22 @@ async function fixtures(request: APIRequestContext) {
     expect(saved.status()).toBe(201);
   }
   const settlement = "/api/settlements/" + id;
+  const registered = await request.post(settlement + "/companies", { data: { name: "已结算公司" } });
+  const registeredId = (await registered.json()).id;
+  for (const [opening_month, amount] of [["2025-10", 1200], ["2025-11", 500]] as const) {
+    const created = await request.post(settlement + "/records", { data: {
+      company_id: registeredId, opening_month, amount,
+    } });
+    expect(created.status()).toBe(201);
+    const record = await created.json();
+    const paid = await request.post(settlement + "/records/" + record.id + "/confirm", {
+      data: { revision: record.revision },
+    });
+    expect(paid.ok()).toBe(true);
+  }
   const company = await request.post(settlement + "/companies", { data: { name: "测试公司" } });
   const invoice = await request.post(settlement + "/records", { data: {
-    company_id: (await company.json()).id, opening_month: "2025-11", amount: 300,
+    company_id: (await company.json()).id, opening_month: "2025-11", amount: pendingAmount,
   } });
   expect(invoice.status()).toBe(201);
   return { username, id, path, settlement };
@@ -64,7 +79,7 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
   page, request, browser, baseURL,
 }) => {
   test.setTimeout(60_000);
-  const { username, path } = await fixtures(request);
+  const { username, path, settlement } = await fixtures(request, 400);
   await login(page, username);
   await page.getByRole("link", { name: "经营分析", exact: true }).click();
   await page.getByLabel("月份", { exact: true }).fill("2025-11");
@@ -75,6 +90,23 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
   await expect(page.getByLabel("提问", { exact: true })).toHaveValue("本月收入怎么构成");
   await ask(page, "比较这两个月");
   await expect(page.getByText(/总收入差额 −€900/)).toBeVisible();
+  const chart = page.getByRole("slider", { name: "收入对比" });
+  await expect(chart).toHaveAttribute("aria-valuetext", /总收入 €8\.100，台账营业额 €7\.600，已确认结算 €500/);
+  await button(page, "上一个数据点").click();
+  await expect(chart).toHaveAttribute("aria-valuetext", /总收入 €9\.000，台账营业额 €7\.800，已确认结算 €1\.200/);
+  await button(page, "2025-11-12 未统计").click();
+  await expect(page).toHaveURL(/\/database\?date=2025-11-12$/);
+  if (page.viewportSize()!.width >= 1024) {
+    await expect(page.getByRole("row", { name: /2025年11月12日 .*未统计/, selected: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /2025年11月12日/ })).toBeVisible();
+  } else {
+    await expect(page.getByRole("region", { name: "2025-11-12 营业记录详情" })).toBeVisible();
+  }
+  await button(page, "返回 AI 助手").click();
+  await button(page, "返回经营分析").click();
+  await expect(page.getByLabel("月份", { exact: true })).toHaveValue("2025-11");
+  await button(page, "问 AI").click();
+  await expect(chart).toHaveAttribute("aria-valuetext", /总收入 €8\.100/);
   await fits(page);
   await ask(page, "12 号改成 510 欧");
   await button(page, "编辑草稿").click();
@@ -92,8 +124,15 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
     await expect(other.getByText(/每日台账已修改/)).toBeVisible();
     await expect(page.getByText(/每日台账已修改/)).toBeVisible({ timeout: 15_000 });
     expect((await (await request.get(path + day)).json()).daily_revenue).toBe(520);
+    expect((await (await request.get(path + "2025-11-13")).json()).is_open).toBe("未统计");
+    const month = await (await request.get(settlement + "/months/2025-11")).json();
+    expect(month).toMatchObject({
+      pending_amount: 400, daily_ledger_revenue: 8120, confirmed_settlement_income: 500,
+    });
     await ask(page, "现在差多少");
     await expect(page.getByText(/总收入差额 −€380/)).toBeVisible();
+    await expect(chart.first()).toHaveAttribute("aria-valuetext", /总收入 €8\.100/);
+    await expect(chart.last()).toHaveAttribute("aria-valuetext", /总收入 €8\.620/);
     await ask(page, "记住我的偏好");
     await button(page, "记住").click();
     await expect(page.getByText("已记住。", { exact: true })).toBeVisible();
@@ -131,6 +170,11 @@ test("到账与撤销、停止回答和单笔删除再次确认", async ({ page,
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toBeVisible();
   expect((await request.get(path + day)).status()).toBe(200);
+  await dialog.getByRole("button", { name: "取消删除", exact: true }).click();
+  await expect(page.getByText("已取消", { exact: true })).toBeVisible();
+  expect((await request.get(path + day)).status()).toBe(200);
+  await ask(page, "删除 12 号的台账");
+  await button(page, "删除这笔台账").click();
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect.poll(async () => (await request.get(path + day)).status()).toBe(404);
   await fits(page);
