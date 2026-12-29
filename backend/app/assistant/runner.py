@@ -73,7 +73,7 @@ async def _begin(
         session.add(turn)
         await session.flush()
         context = await build_context(session, scope, turn)
-        return TurnTools(context, body.text)
+        return TurnTools(context, body.text, sensitive=set(turn.sensitive))
 
 
 async def _current(
