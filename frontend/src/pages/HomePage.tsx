@@ -11,6 +11,7 @@ import { useHomeReminders } from "@/components/home/HomeReminders";
 import { HomeTrend } from "@/components/home/HomeTrend";
 import { analysisRange } from "@/lib/business-record-ranges";
 import { chartsKey, dashboardKey, formatWholeEuro, ledgerRecordKey, loadLedgerRecord, storeLocalToday } from "@/lib/user-api";
+import { AskAssistant, useAssistantReturn } from "@/navigation/assistant";
 import { useStore } from "@/stores/StoreProvider";
 import "./HomePage.css";
 
@@ -60,7 +61,8 @@ function Workbench({ store, today }: { store: AccessibleStore; today: string }) 
   const tomorrow = format(addDays(parseISO(today), 1), "yyyy-MM-dd");
   const record = useLedger(store.id, today);
   const prior = useLedger(store.id, yesterday);
-  const [monthly, setMonthly] = useState(false);
+  const restored = useAssistantReturn(store.id);
+  const [monthly, setMonthly] = useState(restored.monthly);
   const [refreshing, setRefreshing] = useState(false);
   const month = useIncome(store.id, today, false);
   const six = useIncome(store.id, today, true, monthly);
@@ -85,7 +87,10 @@ function Workbench({ store, today }: { store: AccessibleStore; today: string }) 
   return <section className="wb" aria-label="记账工作台">
     <header className="wb-row wb-header">
       <div><h1>记账工作台</h1><time dateTime={today}>{today} · {weekday.format(parseISO(today))}</time></div>
-      <div><button onClick={() => void refresh()} disabled={refreshing} aria-label="刷新工作台" title="刷新工作台">
+      <div>
+        <AskAssistant origin="home" storeId={store.id} monthly={monthly}
+          range={analysisRange(monthly ? "six-months" : "current-month", today)} />
+        <button onClick={() => void refresh()} disabled={refreshing} aria-label="刷新工作台" title="刷新工作台">
         <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
       </button></div>
     </header>

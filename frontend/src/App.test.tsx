@@ -14,6 +14,7 @@ import { createAppRouter } from "./router";
 const applicationStyles = readFileSync(resolve(process.cwd(), "src/index.css"), "utf8");
 
 const server = setupServer(
+  http.get("/api/ledger/:id/:date", () => HttpResponse.json({ detail: "Not found" }, { status: 404 })),
   http.get("/api/dashboard/:id/reminders", () => HttpResponse.json([])),
   http.get("/api/weather/:id/:date", () => HttpResponse.json({ weather: null })),
   http.get("/api/charts/:id", () => HttpResponse.json({ daily: [], monthly: [], income_summary: { total_income: 0, daily_ledger_revenue: 0, confirmed_settlement_income: 0 } })),
@@ -113,6 +114,7 @@ describe("App", () => {
     expect(within(more).queryByRole("combobox", { name: "门店" })).not.toBeInTheDocument();
     expect(within(more).getByRole("link", { name: "修改密码" })).toBeInTheDocument();
     expect(screen.queryByText("管理中心")).not.toBeInTheDocument();
+    expect(screen.queryByText("AI 助手")).not.toBeInTheDocument();
     expect(screen.queryByText("系统状态")).not.toBeInTheDocument();
   });
 
@@ -161,6 +163,7 @@ describe("App", () => {
     renderApplication("/more", "administrator");
     const more = await screen.findByRole("navigation", { name: "更多功能" });
     expect(within(more).getByRole("link", { name: "管理中心" })).toHaveAttribute("href", "/admin");
+    expect(within(more).getByRole("link", { name: "AI 助手" })).toHaveAttribute("href", "/assistant");
     expect(within(more).getByRole("link", { name: "系统状态" })).toHaveAttribute("href", "/admin?tab=status");
   });
 
@@ -182,6 +185,7 @@ describe("App", () => {
       "首页",
       "记账",
       "营业记录",
+      "AI 助手",
       "管理中心",
     ]);
   });

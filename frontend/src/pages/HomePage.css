@@ -23,11 +23,12 @@
 }
 .wb-row { justify-content: space-between; }
 .wb-header > div { gap: 14px; }
-.wb-header button {
+.wb-header button[title] {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px; color: var(--wb-sub); border-radius: 9px; font-size: 13px; min-height: 38px; min-width: 38px;
 }
 .wb-header button:hover, .wb-skip:hover { color: var(--wb-blue); background: var(--wb-soft); }
+.wb-header > div:last-child { gap: 4px; }
 .wb-box { border: 1px solid var(--wb-line); background: white; border-radius: 16px; padding: clamp(14px, 2cqw, 22px); }
 .wb-hero { display: grid; grid-template-columns: 1.35fr 1fr 1fr; align-items: center; padding: 0; overflow: hidden; }
 .wb-hero section { display: grid; align-content: center; justify-items: start; gap: 9px; padding: 18px clamp(16px, 2.5cqw, 30px); }

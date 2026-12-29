@@ -18,6 +18,7 @@ import { monthRange } from "@/lib/business-record-ranges";
 import { downloadBusinessRecords } from "@/lib/business-record-export";
 import { databaseKey, loadBusinessRecords, storeLocalToday } from "@/lib/user-api";
 import { useStore } from "@/stores/StoreProvider";
+import { BackToAssistant, useAssistantEvidence } from "@/navigation/assistant";
 import { analysisParams, restoredBusinessRecordsState, type BusinessRecordsViewState } from "@/navigation/business-records-return";
 
 const PAGE_SIZE = 15 as const;
@@ -31,6 +32,7 @@ export function BusinessRecordsPage() {
 function Records() {
   const { selected } = useStore();
   const { user } = useAuth();
+  const fromAssistant = useAssistantEvidence(selected?.id);
   const location = useLocation();
   const navigate = useNavigate();
   const today = selected ? storeLocalToday(selected) : "1970-01-01";
@@ -293,10 +295,24 @@ function Records() {
     return <section className="grid w-full gap-4"><h1 className="text-2xl font-semibold">营业记录</h1><p role="status">请先选择门店。</p></section>;
   }
 
+  if (fromAssistant?.kind === "ledger" && linkedDate === fromAssistant.date) {
+    const target = visibleRecords.find(item => item.date === linkedDate);
+    const verified = records.isFetchedAfterMount && records.isSuccess;
+    const sameRecord = target ? target.identity === fromAssistant.identity : !fromAssistant.identity;
+    if (!verified || !sameRecord) return <section className="grid gap-3">
+      <BackToAssistant />
+      <h1 className="text-2xl font-semibold">营业记录</h1>
+      {records.isError ? <p role="alert">暂时无法核对这天的记录，请返回助手重试。</p>
+        : !verified ? <p role="status">正在核对原记录…</p>
+          : <p role="alert">这天的记录已删除或变更，无法打开原记录。请重新查询。</p>}
+    </section>;
+  }
+
   return (
     <section className="grid w-full min-w-0 content-start gap-2">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">营业记录</h1>
+        {fromAssistant && <BackToAssistant />}
         {restored?.storeId === selected.id && restored.analysisSearch && (
           <Link className="text-sm text-primary" to={{ pathname: "/analysis", search: restored.analysisSearch }}>返回经营分析</Link>
         )}

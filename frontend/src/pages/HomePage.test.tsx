@@ -3,11 +3,14 @@ import { act, fireEvent, render as renderView, screen, waitFor, within } from "@
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { MemoryRouter } from "react-router-dom";
-import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { useAuth } from "@/auth/AuthProvider";
 import { HomePage } from "@/pages/HomePage";
 import { StoreProvider, useStore } from "@/stores/StoreProvider";
 vi.mock("@/auth/AuthProvider", () => ({ useAuth: vi.fn() }));
+beforeEach(() => {
+  vi.mocked(useAuth).mockReturnValue({ user: { id: 2, username: "user", role: "user", is_owner: false } } as ReturnType<typeof useAuth>);
+});
 function StoreControls() { const { select } = useStore(); return <><button onClick={() => select(1)}>choose1</button><button onClick={() => select(2)}>choose2</button></>; }
 const render = (children: React.ReactElement) => renderView(<MemoryRouter>{children}</MemoryRouter>);
 const server = setupServer(

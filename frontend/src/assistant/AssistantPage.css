@@ -1,0 +1,64 @@
+.assistant-shell {
+  position: fixed;
+  inset-inline: 0;
+  top: var(--assistant-top, 0);
+  height: var(--assistant-height, 100dvh);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.assistant-shell > header,
+.assistant-shell > nav { flex: none; }
+.assistant-shell > nav { position: static; }
+.assistant-shell > main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.assistant-page {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  background: var(--card);
+}
+.assistant-log {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.assistant-column {
+  width: min(100%, 52rem);
+  min-width: 0;
+  padding-inline: clamp(.75rem, 3vw, 1.75rem);
+  margin-inline: auto;
+}
+.assistant-page button:not(:disabled) { cursor: pointer; }
+.assistant-page button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.assistant-page :is(input, textarea, select, button) { scroll-margin-bottom: .5rem; }
+.assistant-page textarea:focus-visible { outline: none; }
+@media (min-width: 768px) {
+  .assistant-shell > main { padding: 1rem; max-width: 72rem; }
+  .assistant-page {
+    border: 1px solid var(--border);
+    border-radius: 1.125rem;
+    box-shadow: 0 2px 10px rgb(16 58 110 / 3%);
+  }
+}
+@media (max-width: 767px) {
+  .assistant-shell[data-keyboard] > header,
+  .assistant-shell[data-keyboard] > nav,
+  .assistant-shell[data-keyboard] .assistant-caption { display: none; }
+}
+@media (max-height: 500px) {
+  .assistant-shell > header, .assistant-shell .assistant-caption { display: none; }
+  .assistant-page > header { padding-block: 0; }
+}
