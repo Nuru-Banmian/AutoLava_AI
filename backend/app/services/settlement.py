@@ -196,7 +196,7 @@ class SettlementRecordService:
             select(SettlementRecord).where(
                 SettlementRecord.id == record_id,
                 SettlementRecord.store_id == self.store_id,
-            )
+            ).execution_options(populate_existing=True)
         )
         if record is None:
             raise HTTPException(404, "当前门店的开票记录不存在")
@@ -352,56 +352,45 @@ class SettlementRecordService:
             await self.session.delete(record)
             self.audit("settlement_record.delete", record_id, before, None)
 
-    async def _transition(
+    async def transition_in_transaction(
         self,
         record_id: int,
         *,
         revision: int,
-        expected_status: str,
-        target_status: str,
-        conflict_message: str,
-        action: str,
+        confirm: bool,
+        expected_identity: str | None = None,
     ) -> SettlementRecord:
-        async with sqlite_short_write(self.session):
-            await self.recheck_access()
-            record = await self.get(record_id)
-            self.require_revision(record, revision)
-            if record.status != expected_status:
-                current = SettlementRecordResponse.model_validate(record).model_dump(mode="json")
-                raise HTTPException(
-                    409,
-                    {
-                        "code": "settlement_record_state_conflict",
-                        "message": conflict_message,
-                        "current_record": current,
-                    },
-                )
-            before = record_state(record)
-            record.status = target_status
-            record.revision += 1
-            record.updated_by = self.actor_id
-            await self.session.flush()
-            self.audit(action, record.id, before, record_state(record))
+        """Apply one whole-invoice transition inside the caller's sqlite_short_write."""
+        await self.recheck_access()
+        record = await self.get(record_id)
+        if expected_identity is not None and record.reminder_identity != expected_identity:
+            raise HTTPException(409, "原开票记录已不存在，请重新选择")
+        self.require_revision(record, revision)
+        if record.status != ("pending" if confirm else "confirmed"):
+            current = SettlementRecordResponse.model_validate(record).model_dump(mode="json")
+            raise HTTPException(
+                409,
+                {
+                    "code": "settlement_record_state_conflict",
+                    "message": "开票记录已经确认到账" if confirm else "开票记录当前为待到账状态",
+                    "current_record": current,
+                },
+            )
+        before = record_state(record)
+        record.status = "confirmed" if confirm else "pending"
+        record.revision += 1
+        record.updated_by = self.actor_id
+        await self.session.flush()
+        action = "settlement_record.confirm" if confirm else "settlement_record.revoke_confirmation"
+        self.audit(action, record.id, before, record_state(record))
         return record
 
     async def confirm(self, record_id: int, *, revision: int) -> SettlementRecord:
-        return await self._transition(
-            record_id,
-            revision=revision,
-            expected_status="pending",
-            target_status="confirmed",
-            conflict_message="开票记录已经确认到账",
-            action="settlement_record.confirm",
-        )
+        async with sqlite_short_write(self.session):
+            return await self.transition_in_transaction(record_id, revision=revision, confirm=True)
 
     async def revoke_confirmation(
         self, record_id: int, *, revision: int
     ) -> SettlementRecord:
-        return await self._transition(
-            record_id,
-            revision=revision,
-            expected_status="confirmed",
-            target_status="pending",
-            conflict_message="开票记录当前为待到账状态",
-            action="settlement_record.revoke_confirmation",
-        )
+        async with sqlite_short_write(self.session):
+            return await self.transition_in_transaction(record_id, revision=revision, confirm=False)

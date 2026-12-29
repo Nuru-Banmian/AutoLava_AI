@@ -7,6 +7,16 @@ import type { AuthenticatedUser } from "@/api/types";
 import { advanceSessionScope } from "@/auth/sessionScope";
 
 export const authQueryKey = ["auth", "me"] as const;
+export const accountChangeKey = "autolava:account-change";
+
+function announceAccount(id: number | null) {
+  // Only a cross-tab notification. This value never grants access to a session.
+  try {
+    localStorage.setItem(accountChangeKey, id === null ? "logout" : String(id));
+  } catch {
+    // Cookie and response-owner checks still work with storage disabled.
+  }
+}
 
 type LoginInput = components["schemas"]["LoginBody"];
 
@@ -34,7 +44,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
     queryKey: authQueryKey,
     queryFn: async () => {
       try {
-        return await api<AuthenticatedUser>("/auth/me");
+        const current = queryClient.getQueryData<AuthenticatedUser | null>(authQueryKey);
+        const fresh = await api<AuthenticatedUser>("/auth/me");
+        if (current && current.id !== fresh.id) {
+          window.dispatchEvent(new Event("autolava:session-revoked"));
+          return null;
+        }
+        return fresh;
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) return null;
         throw error;
@@ -53,6 +69,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     mutationFn: (input: LoginInput) =>
       api<AuthenticatedUser>("/auth/login", { method: "POST", body: JSON.stringify(input) }),
     onSuccess: async (user) => {
+      announceAccount(user.id);
       await removeUserQueries();
       queryClient.setQueryData(authQueryKey, user);
     },
@@ -64,6 +81,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     },
     mutationFn: () => api<void>("/auth/logout", { method: "POST" }),
     onSuccess: async () => {
+      announceAccount(null);
       await removeUserQueries();
       queryClient.setQueryData(authQueryKey, null);
     },
@@ -72,13 +90,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     const revoked = () => {
       advanceSessionScope();
+      void queryClient.cancelQueries({ queryKey: authQueryKey, exact: true });
       queryClient.setQueryData(authQueryKey, null);
       void queryClient.cancelQueries({ predicate: userQuery }).then(() => {
         queryClient.removeQueries({ predicate: userQuery });
       });
     };
+    const elsewhere = (event: StorageEvent) => {
+      if (event.key !== accountChangeKey || !event.newValue) return;
+      const current = queryClient.getQueryData<AuthenticatedUser | null>(authQueryKey);
+      if (current && event.newValue !== String(current.id)) revoked();
+    };
     window.addEventListener("autolava:session-revoked", revoked);
-    return () => window.removeEventListener("autolava:session-revoked", revoked);
+    window.addEventListener("storage", elsewhere);
+    return () => {
+      window.removeEventListener("autolava:session-revoked", revoked);
+      window.removeEventListener("storage", elsewhere);
+    };
   }, [queryClient]);
 
   return (

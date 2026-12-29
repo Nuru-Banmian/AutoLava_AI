@@ -1,10 +1,11 @@
-import { BookOpen, Building2, Database, Home, LogOut, Menu, ReceiptText, Settings } from "lucide-react";
+import { BookOpen, Building2, Database, Home, LogOut, Menu, ReceiptText, Settings, Sparkles } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "@/auth/AuthProvider";
 import { StorePicker } from "@/components/StorePicker";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { navigationFor } from "@/navigation/modules";
 import { useStore } from "@/stores/StoreProvider";
 import { UnsavedRouteGuard, useUnsavedChanges } from "@/navigation/UnsavedChanges";
@@ -17,6 +18,7 @@ const icons: Record<string, Icon> = {
   "/settlements": ReceiptText,
   "/database": Database,
   "/admin": Settings,
+  "/assistant": Sparkles,
   "/more": Menu,
 };
 
@@ -30,7 +32,7 @@ function Navigation({ surface }: { surface: "desktop" | "mobile" }) {
     {navigationFor(user.role, surface, selected?.company_settlement_enabled).map(({ to, label, end }) => {
       const Icon = icons[to];
       const isMorePage = to === "/more" && surface === "mobile" &&
-        ["/account", "/admin"].some((path) => Boolean(matchPath({ path, end: false }, pathname)));
+        ["/account", "/admin", "/assistant"].some((path) => Boolean(matchPath({ path, end: false }, pathname)));
       const isActive = isMorePage || Boolean(matchPath({ path: to, end: end ?? false }, pathname));
       return <Link
         key={to}
@@ -53,9 +55,10 @@ export function AppShell() {
   const { error: storeError, refetch: refetchStores } = useStore();
   const { pathname } = useLocation();
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isAssistant = Boolean(matchPath("/assistant", pathname));
 
   return (
-    <div className="min-h-dvh min-w-0 bg-background md:pl-64">
+    <div className={cn("min-h-dvh min-w-0 bg-background md:pl-64", isAssistant && "assistant-shell")}>
       <UnsavedRouteGuard />
       <header className="border-b bg-card md:fixed md:left-0 md:top-0 md:z-40 md:w-64 md:border-0 md:bg-transparent md:text-primary-foreground">
         <div className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3 md:px-6 md:py-5">

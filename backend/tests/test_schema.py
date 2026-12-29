@@ -1,6 +1,7 @@
 from sqlalchemy.dialects import sqlite
 
 from app.models.base import Base
+import app.models.assistant  # noqa: F401
 import app.models.identity  # noqa: F401
 import app.models.ledger  # noqa: F401
 import app.models.operations  # noqa: F401
@@ -27,10 +28,22 @@ def test_final_tables_are_registered() -> None:
         "settlement_records",
         "ignored_reminders",
         "settlement_audit_events",
+        "assistant_threads",
+        "assistant_turns",
+        "assistant_cards",
+        "assistant_memories",
+        "assistant_operations",
     }
 
 
 def test_business_unique_constraints_exist() -> None:
+    assert "uq_assistant_owner_store" in {
+        c.name for c in Base.metadata.tables["assistant_threads"].constraints
+    }
+    turns = Base.metadata.tables["assistant_turns"]
+    assert "uq_assistant_request" in {c.name for c in turns.constraints}
+    running = next(index for index in turns.indexes if index.name == "uq_assistant_running")
+    assert running.unique and running.dialect_options["sqlite"]["where"] is not None
     assert {c.name for c in Base.metadata.tables["store_members"].constraints} >= {
         "uq_store_members_store_user"
     }

@@ -67,8 +67,11 @@ async def test_create_pending_records_allows_duplicates_snapshots_name_and_audit
         json={"company_id": company["id"], "opening_month": month, "amount": 80},
     )
     assert first.status_code == second.status_code == 201
+    assert len(first.json()["identity"]) == 32
+    assert first.json()["identity"] != second.json()["identity"]
     assert first.json() | {"created_at": "ignored"} == {
         "id": first.json()["id"],
+        "identity": first.json()["identity"],
         "company_id": company["id"],
         "company_name": "Alpha",
         "opening_month": month,
@@ -308,6 +311,7 @@ async def test_update_pending_record_changes_company_snapshot_amount_revision_an
     assert response.status_code == 200
     assert response.json() | {"created_at": "ignored"} == {
         "id": original["id"],
+        "identity": original["identity"],
         "company_id": beta["id"],
         "company_name": "Beta",
         "opening_month": month,

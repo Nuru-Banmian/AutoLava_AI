@@ -6,6 +6,7 @@ import { AppShell } from "@/layouts/AppShell";
 import { StoreProvider } from "@/stores/StoreProvider";
 
 const AdminPage = lazy(() => import("@/pages/AdminPage").then((module) => ({ default: module.AdminPage })));
+const AssistantPage = lazy(() => import("@/assistant/AssistantPage").then((module) => ({ default: module.AssistantPage })));
 const LoginPage = lazy(() => import("@/pages/LoginPage").then((module) => ({ default: module.LoginPage })));
 const HomePage = lazy(() => import("@/pages/HomePage").then((module) => ({ default: module.HomePage })));
 const LedgerPage = lazy(() => import("@/pages/LedgerPage").then((module) => ({ default: module.LedgerPage })));
@@ -42,9 +43,9 @@ function ProtectedShell() {
   return <StoreProvider userId={user.id}><AppShell /></StoreProvider>;
 }
 
-function AdminRoute() {
+function AdminRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  return user?.role === "admin" ? <Page><AdminPage /></Page> : <Navigate to="/" replace />;
+  return user?.role === "admin" ? <Page>{children}</Page> : <Navigate to="/" replace />;
 }
 
 function MoreRoute() {
@@ -65,7 +66,8 @@ const routes: RouteObject[] = [{
       { path: "database", element: <Page><BusinessRecordsPage /></Page> },
       { path: "more", element: <MoreRoute /> },
       { path: "account/password", element: <Page><AccountPasswordPage /></Page> },
-      { path: "admin", element: <AdminRoute /> },
+      { path: "admin", element: <AdminRoute><AdminPage /></AdminRoute> },
+      { path: "assistant", element: <AdminRoute><AssistantPage /></AdminRoute> },
     ] },
   ],
 }];

@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { BackToAssistant, matchesInvoiceEvidence, useAssistantEvidence } from "@/navigation/assistant";
 import { useStore } from "@/stores/StoreProvider";
 
 import "./CompanySettlementPage.css";
@@ -538,6 +539,7 @@ function CompanyList({
 
 export function CompanySettlementPage() {
   const { selected, isLoading } = useStore();
+  const fromAssistant = useAssistantEvidence(selected?.id);
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -628,6 +630,14 @@ export function CompanySettlementPage() {
     retry: false,
     enabled: Boolean(selected && enabled && workspace.data && month),
   });
+  const linkedRecord = fromAssistant?.kind === "settlement" && fromAssistant.month === month
+    ? fromAssistant.record_id : null;
+  const linkedRow = useRef<HTMLLIElement>(null);
+  const target = linkedRecord && monthSummary.isSuccess && monthSummary.isFetchedAfterMount
+    ? monthSummary.data.records.find(record => matchesInvoiceEvidence(fromAssistant, record)) : null;
+  useEffect(() => {
+    if (target) linkedRow.current?.scrollIntoView({ block: "center" });
+  }, [target?.id]);
   const refresh = async (storeId: number, scope: number) => {
     if (scope !== currentSessionScope()) return;
     await queryClient.invalidateQueries({ queryKey: ["settlement-companies", scope, storeId] });
@@ -1061,6 +1071,9 @@ export function CompanySettlementPage() {
 
   return (
     <section className="settlement-page @container grid min-w-0 gap-3" aria-labelledby="settlement-title">
+      {fromAssistant && <BackToAssistant />}
+      {linkedRecord && monthSummary.isSuccess && monthSummary.isFetchedAfterMount && !target
+        ? <p role="alert">引用的开票记录已删除或变更，请返回助手重新查询。</p> : null}
       <header className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <div>
           <h1 id="settlement-title" className="text-xl font-semibold tracking-tight sm:text-2xl">
@@ -1297,7 +1310,9 @@ export function CompanySettlementPage() {
                             deleteRecordMutation.isPending;
                           return (
                             <li
-                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto_4.5rem_auto] items-center gap-x-1.5 py-2.5 text-sm @xl:gap-x-3 @xl:py-1.5 @xl:px-2 @xl:hover:bg-muted/40 ${recordGridColumns}`}
+                              ref={record.id === target?.id ? linkedRow : undefined}
+                              aria-current={record.id === target?.id ? "true" : undefined}
+                              className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto_4.5rem_auto] items-center gap-x-1.5 py-2.5 text-sm aria-current:rounded-lg aria-current:bg-accent aria-current:ring-1 aria-current:ring-primary @xl:gap-x-3 @xl:py-1.5 @xl:px-2 @xl:hover:bg-muted/40 ${recordGridColumns}`}
                               key={record.id}
                             >
                               <div className="min-w-0">
@@ -1307,6 +1322,7 @@ export function CompanySettlementPage() {
                                 >
                                   {record.company_name}
                                 </span>
+                                {record.id === target?.id && <small className="text-primary">助手引用 · #{record.id}</small>}
                               </div>
                               <div className="min-w-0 whitespace-nowrap text-right">
                                 <span className="font-medium tabular-nums">

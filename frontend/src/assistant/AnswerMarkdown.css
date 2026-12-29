@@ -1,0 +1,52 @@
+.assistant-markdown {
+  min-width: 0;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.assistant-markdown > * + * { margin-top: .55rem; }
+.assistant-markdown :is(p, li) { white-space: pre-line; }
+.assistant-markdown strong { font-weight: 700; color: var(--foreground); }
+.assistant-markdown[data-brief] { font-variant-numeric: tabular-nums; }
+.assistant-markdown[data-brief] > p:first-child strong,
+.assistant-markdown[data-brief] > :is(ol, ul):first-child > li:first-child strong {
+  font-size: 1.175rem;
+  line-height: 1.35;
+  font-weight: 750;
+}
+.assistant-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.assistant-markdown :is(h1, h2) { font-size: 1.075rem; }
+.assistant-markdown :is(ul, ol) { padding-inline-start: 1.45rem; }
+.assistant-markdown ul { list-style: disc; }
+.assistant-markdown ol { list-style: decimal; }
+.assistant-markdown li + li { margin-top: .2rem; }
+.assistant-markdown li::marker { color: var(--primary); }
+.assistant-markdown blockquote {
+  padding-inline-start: .8rem;
+  border-inline-start: 3px solid var(--border);
+  color: var(--muted-foreground);
+}
+.assistant-markdown code {
+  font-size: .9em;
+  padding: .1em .3em;
+  background: var(--muted);
+  border-radius: .25rem;
+}
+.assistant-markdown pre, .assistant-markdown-table {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  line-height: 1.55;
+}
+.assistant-markdown pre { background: var(--muted); padding: .75rem; }
+.assistant-markdown pre code { padding: 0; }
+.assistant-markdown table { min-width: 100%; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.assistant-markdown :is(th, td) { padding: .5rem .75rem; white-space: nowrap; text-align: start; }
+.assistant-markdown :is(th, td)[align="right"] { text-align: right; }
+.assistant-markdown :is(th, td)[align="center"] { text-align: center; }
+.assistant-markdown th { background: var(--muted); font-weight: 600; }
+.assistant-markdown td { border-top: 1px solid var(--border); }

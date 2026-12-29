@@ -58,6 +58,7 @@ class RecordCreate(BaseModel):
 
 class SettlementRecordResponse(BaseModel):
     id: int
+    identity: str | None = Field(default=None, validation_alias="reminder_identity")
     company_id: int
     company_name: str
     opening_month: date
