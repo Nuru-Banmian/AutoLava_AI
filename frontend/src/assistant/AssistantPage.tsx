@@ -2,7 +2,7 @@ import {
   ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChartNoAxesCombined, Euro,
   Clock3, LoaderCircle, LockKeyhole, ReceiptText, Sparkles, Square, X,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { friendlyApiError } from "@/api/client";
@@ -95,7 +95,7 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
   const location = useLocation();
   const navigate = useNavigate();
   const source = assistantSource(location.state, store.id, userId);
-  const [range, setRange] = useState<DateRange | null>(position ? position.range : source?.range ?? null);
+  const [range, setRange] = useState<DateRange | null>(session.contextReset ? null : position ? position.range : source?.range ?? null);
   const [text, setText] = useState("");
   const attempt = useRef<Question | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -140,7 +140,7 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
     attempt.current = null;
   }, [messages]);
 
-  useEffect(() => () => inspecting.current?.abort(), []);
+  useLayoutEffect(() => () => inspecting.current?.abort(), []);
 
   const open: OpenEvidence = async item => {
     inspecting.current?.abort();
@@ -155,7 +155,9 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
       };
       await navigate("/assistant", { replace: true, state: { ...location.state, assistantPosition } });
       if (!controller.signal.aborted && scope === currentSessionScope()) {
-        await navigate(to, { state: { assistantEvidence: { storeId: store.id, scope, evidence: item } } });
+        const { kind, date, month, record_id, identity } = item;
+        const evidence = { kind, date, month, record_id, identity };
+        await navigate(to, { state: { assistantEvidence: { storeId: store.id, scope, evidence } } });
       }
     } catch (cause) {
       if (!controller.signal.aborted) return friendlyApiError(cause, "无法核对原记录，请稍后重试。");
@@ -193,7 +195,7 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
         </p>
       </div>
       {away && !!messages.length && <Button size="sm" variant="ghost" title="最新消息" aria-label="最新消息"
-        className="shrink-0 px-2 text-primary"
+        className="min-w-11 shrink-0 px-2 text-primary"
         onClick={() => { if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight; }}>
         <ArrowDown aria-hidden /><span className="hidden sm:inline">最新消息</span>
       </Button>}
@@ -282,7 +284,8 @@ function Conversation({ store, userId }: WorkspaceProps) {
       <p>{session.syncError}</p><Button className="mt-3" variant="outline" onClick={() => void session.refresh()}>重新同步</Button>
     </div> : <p role="status">正在载入对话…</p>}
   </section>;
-  return <Chat key={thread.epoch} userId={userId} store={store} thread={thread} session={session} position={restore} />;
+  return <Chat key={thread.epoch} userId={userId} store={store} thread={thread} session={session}
+    position={session.contextReset ? null : restore} />;
 }
 
 export function AssistantPage() {

@@ -87,7 +87,7 @@ export function useAssistantEvidence(storeId: number | undefined) {
   const { state } = useLocation();
   const target = state?.assistantEvidence;
   return target && storeId === target.storeId && target.scope === currentSessionScope()
-    ? target.evidence as Evidence : null;
+    ? target.evidence as Pick<Evidence, "kind" | "date" | "month" | "record_id" | "identity"> : null;
 }
 
 export function BackToAssistant() {
