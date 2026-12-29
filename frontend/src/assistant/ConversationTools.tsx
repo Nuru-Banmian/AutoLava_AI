@@ -26,7 +26,7 @@ export function ConversationTools({ storeName, thread, disabled, error, clear, f
   return <div className="flex shrink-0 items-center">
     <Dialog onOpenChange={() => setRemoving(undefined)}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="ghost" aria-label="AI 记忆" title="AI 记忆" className="px-2.5 text-muted-foreground">
+        <Button size="sm" variant="ghost" aria-label="AI 记忆" title="AI 记忆" className="min-w-11 px-2.5 text-muted-foreground">
           <BookMarked aria-hidden /><span className="hidden sm:inline">记忆</span>
         </Button>
       </DialogTrigger>
@@ -55,7 +55,7 @@ export function ConversationTools({ storeName, thread, disabled, error, clear, f
     <AlertDialog open={clearing} onOpenChange={setClearing}>
       <AlertDialogTrigger asChild>
         <Button size="sm" variant="ghost" aria-label="清空对话" title="清空对话"
-          className="px-2.5 text-muted-foreground" disabled={disabled || !thread.messages.length}>
+          className="min-w-11 px-2.5 text-muted-foreground" disabled={disabled || !thread.messages.length}>
           <Trash2 aria-hidden /><span className="hidden sm:inline">清空对话</span>
         </Button>
       </AlertDialogTrigger>

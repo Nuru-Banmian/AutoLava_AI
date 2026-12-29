@@ -42,6 +42,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
   const writing = useRef<AbortController | null>(null);
   const sending = useRef<{ id: string; controller: AbortController } | null>(null);
   const [thread, setThread] = useState<Thread | null>(null);
+  const [contextReset, setContextReset] = useState(false);
   const [busy, setBusy] = useState("");
   const [sendingId, setSendingId] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
@@ -60,6 +61,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
     }
     if (reset) {
       count.current = PAGE;
+      setContextReset(true);
       setError("");
     }
     if (previous && next && !reset) {
@@ -134,7 +136,8 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
 
   async function send(question: Question) {
     const original = latest.current;
-    if (!original?.available || original.active_request || sending.current || writing.current
+    // Do not attach a stale UI event to a fresh epoch, even between accepting a poll and rendering it.
+    if (!original?.available || original.epoch !== thread?.epoch || original.active_request || sending.current || writing.current
       || scope !== currentSessionScope() || syncError) return;
     interruptRead();
     const controller = new AbortController();
@@ -167,7 +170,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
 
   async function change(path: string, data: object = {}) {
     const original = latest.current;
-    if (!original || writing.current || scope !== currentSessionScope() || syncError) return;
+    if (!original || original.epoch !== thread?.epoch || writing.current || scope !== currentSessionScope() || syncError) return;
     interruptRead();
     const controller = new AbortController();
     writing.current = controller;
@@ -198,7 +201,7 @@ export function useAssistantThread(storeId: number, initialCount = PAGE) {
   const updateCard: UpdateCard = (card, command, fields) =>
     change("/cards/" + encodeURIComponent(card.id), { version: card.version, command, fields });
   return {
-    thread, running, sendingId, syncError, error, busy, loadingMore, updateCard, send,
+    thread, contextReset, running, sendingId, syncError, error, busy, loadingMore, updateCard, send,
     dismiss: () => setError(""),
     refresh: () => refresh(),
     loadMore: () => refresh(true),

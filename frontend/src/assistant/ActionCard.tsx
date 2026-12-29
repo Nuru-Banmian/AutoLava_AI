@@ -22,6 +22,9 @@ function Preview({ card }: { card: Card }) {
   const compare = card.lines.some(line => line.before != null);
   return <>
     {card.subtitle && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{card.subtitle}</p>}
+    {card.warning && <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="whitespace-pre-wrap">{card.warning}</span>
+    </p>}
     {!!card.lines.length && <table className="w-full table-fixed text-left text-sm">
       {compare && <thead className="text-xs text-muted-foreground">
         <tr><th className="py-2 font-normal">项目</th><th className="font-normal">原来</th><th className="font-normal">更改后</th></tr>
@@ -33,9 +36,6 @@ function Preview({ card }: { card: Card }) {
           colSpan={compare && line.before == null ? 2 : 1}>{line.after}</td>
       </tr>)}</tbody>
     </table>}
-    {card.warning && <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm leading-relaxed text-amber-900">
-      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="whitespace-pre-wrap">{card.warning}</span>
-    </p>}
   </>;
 }
 
@@ -116,13 +116,15 @@ export function ActionCard({ card, store, open, update, disabled, updating }: Ac
           if (!disabled) void update(card, "skip");
         }
       }}>
-      <AlertDialogContent className="[overflow-wrap:anywhere]">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{deleting ? "确认删除这笔台账？" : "再次确认台账变更"}</AlertDialogTitle>
-          <AlertDialogDescription>{store.name} · {card.title}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <Preview card={card} />
-        <AlertDialogFooter>
+      <AlertDialogContent className="flex flex-col [overflow-wrap:anywhere]">
+        <div className="grid min-h-0 min-w-0 gap-4 overflow-y-auto" tabIndex={0} role="region" aria-label="核对变更影响">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{deleting ? "确认删除这笔台账？" : "再次确认台账变更"}</AlertDialogTitle>
+            <AlertDialogDescription>{store.name} · {card.title}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <Preview card={card} />
+        </div>
+        <AlertDialogFooter className="shrink-0">
           <AlertDialogCancel disabled={updating}>{deleting ? "取消删除" : "取消变更"}</AlertDialogCancel>
           <Button variant="destructive" disabled={disabled}
             onClick={() => { setReviewVersion(null); void update(card, "confirm"); }}>

@@ -110,6 +110,18 @@ it("carries only the chosen analysis interval and returns to the same custom fil
   expect(router.state.location.pathname).toBe("/analysis");
 });
 
+it("forgets the entry date hint after clearing while preserving the route back to the analysis", async () => {
+  open("/analysis?store=1&mode=custom&start=2025-11-03&end=2025-11-12");
+  await screen.findByRole("button", { name: "问 AI" }, { timeout: 4000 });
+  click("问 AI");
+  await textBox();
+  expect(button("移除日期范围")).toBeVisible();
+  thread = { ...history(), epoch: "new" };
+  resume();
+  await waitFor(() => expect(screen.queryByRole("button", { name: "移除日期范围" })).toBeNull());
+  expect(button("返回经营分析")).toBeVisible();
+});
+
 it("isolates store drafts and removes stale content when access is lost", async () => {
   thread = history(message({ cards: [draft()] }));
   open();
@@ -439,10 +451,11 @@ it("opens a verified day, returns to the chat and rejects a deletion between the
       items: present ? [record] : [], categories: [], total: present ? 1 : 0,
     })),
   );
-  open();
+  const { router } = open();
   await textBox();
   click("核对当天");
   const detail = await screen.findByRole("region", { name: "2025-11-12 营业记录详情" }, { timeout: 4000 });
+  expect(router.state.location.state.assistantEvidence.evidence).not.toHaveProperty("label");
   expect(detail).toHaveTextContent("€510");
   click("返回 AI 助手");
   await textBox();
