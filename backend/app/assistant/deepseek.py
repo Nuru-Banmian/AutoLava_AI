@@ -137,7 +137,11 @@ async def complete(messages: list[dict], tools: list[dict]) -> Reply:
     }
     try:
         tls = await asyncio.to_thread(_tls_context)
-        async with httpx.AsyncClient(verify=tls, timeout=httpx.Timeout(45, connect=10)) as client:
+        async with httpx.AsyncClient(
+            verify=tls,
+            trust_env=settings.deepseek_use_system_proxy,
+            timeout=httpx.Timeout(45, connect=10),
+        ) as client:
             async with client.stream(
                 "POST",
                 COMPLETIONS_URL,

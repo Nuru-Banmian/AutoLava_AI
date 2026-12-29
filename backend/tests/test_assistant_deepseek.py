@@ -14,6 +14,35 @@ def fake_settings(monkeypatch):
     monkeypatch.setenv("AUTOLAVA_DEEPSEEK_API_KEY", "fixture-key")
 
 
+@pytest.mark.parametrize("setting,expected", [(None, True), ("false", False)])
+async def test_proxy_setting_is_per_client_and_keeps_tls_verification(
+    monkeypatch, setting, expected
+):
+    import ssl
+
+    from app.core.config import get_settings
+
+    if setting is None:
+        monkeypatch.delenv("AUTOLAVA_DEEPSEEK_USE_SYSTEM_PROXY", raising=False)
+    else:
+        monkeypatch.setenv("AUTOLAVA_DEEPSEEK_USE_SYSTEM_PROXY", setting)
+    get_settings.cache_clear()
+    original = httpx.AsyncClient
+    seen = []
+
+    def client(**kwargs):
+        seen.append(kwargs.get("trust_env", True))
+        assert kwargs["verify"].verify_mode == ssl.CERT_REQUIRED
+        assert kwargs["verify"].check_hostname
+        return original(**kwargs)
+
+    with respx.mock() as mock:
+        mock.post(COMPLETIONS_URL).return_value = stream({"content": "OK"}, reason="stop")
+        monkeypatch.setattr(httpx, "AsyncClient", client)
+        assert (await complete([], [])).text == "OK"
+    assert seen == [expected]
+
+
 def stream(*deltas, reason="tool_calls", end=True):
     chunks = [{"choices": [{"delta": delta, "finish_reason": None}]} for delta in deltas]
     chunks.append({"choices": [{"delta": {}, "finish_reason": reason}]})

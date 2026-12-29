@@ -41,6 +41,7 @@ class ModelSettings(BaseSettings):
     )
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_model: str = "deepseek-flash"
+    deepseek_use_system_proxy: bool = True
 
 
 async def seed(app, name: str, password: str):
@@ -123,6 +124,7 @@ def run(directory: Path, *, port: int, model: ModelSettings | None, password: st
         os.environ.update(
             AUTOLAVA_DEEPSEEK_API_KEY=model.deepseek_api_key.get_secret_value().strip(),
             AUTOLAVA_DEEPSEEK_MODEL=model.deepseek_model,
+            AUTOLAVA_DEEPSEEK_USE_SYSTEM_PROXY=str(model.deepseek_use_system_proxy),
         )
     command.upgrade(Config(str(ROOT / "backend" / "alembic.ini")), "head")
 
