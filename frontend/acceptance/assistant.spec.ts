@@ -179,3 +179,35 @@ test("到账与撤销、停止回答和单笔删除再次确认", async ({ page,
   await expect.poll(async () => (await request.get(path + day)).status()).toBe(404);
   await fits(page);
 });
+
+test("同一浏览器的登录账号变化时拦截未发出的内容和旧草稿", async ({ page, request }) => {
+  const { username, id, path } = await fixtures(request);
+  const secondAdmin = "second-" + randomUUID().slice(0, 8);
+  const created = await request.post("/api/admin/users", { data: {
+    username: secondAdmin, password, role: "admin", store_ids: [id],
+  } });
+  expect(created.ok()).toBe(true);
+  await login(page, username);
+  await button(page, "问 AI").click();
+  await ask(page, "12 号改成 510 欧");
+  await expect(button(page, "确认保存")).toBeVisible();
+  await page.getByLabel("提问", { exact: true }).fill("原账号的未发送内容");
+
+  // A second tab shares the cookie, even when storage notifications are unavailable.
+  const other = await page.context().newPage();
+  const switched = await other.request.post("/api/auth/login", { data: { username: secondAdmin, password } });
+  expect(switched.ok()).toBe(true);
+  const outgoing: string[] = [];
+  page.on("request", req => {
+    if (req.method() === "POST" && req.url().includes("/api/assistant/")) outgoing.push(req.url());
+  });
+  await button(page, "发送").click();
+  await expect(page.getByLabel("提问", { exact: true })).toHaveCount(0);
+  await expect(button(page, "确认保存")).toHaveCount(0);
+  expect(outgoing).toEqual([]);
+  const own = await other.request.get("/api/assistant/" + id);
+  expect(own.ok()).toBe(true);
+  expect((await own.json()).messages).toEqual([]);
+  expect((await (await request.get(path + day)).json()).is_open).toBe("未统计");
+  await other.close();
+});
