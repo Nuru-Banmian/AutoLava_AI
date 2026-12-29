@@ -20,8 +20,10 @@ export function validDay(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isMatch(value, "yyyy-MM-dd");
 }
 
+type EvidenceTarget = Pick<Evidence, "kind" | "date" | "month" | "record_id" | "identity">;
+
 // Check again on the destination page because a record can be replaced during navigation.
-export function matchesInvoiceEvidence(item: Evidence | null, record: components["schemas"]["SettlementRecordResponse"]) {
+export function matchesInvoiceEvidence(item: EvidenceTarget | null, record: components["schemas"]["SettlementRecordResponse"]) {
   return item?.kind === "settlement" && item.record_id === record.id && item.month === record.opening_month
     && Boolean(item.identity) && item.identity === record.identity;
 }
@@ -94,7 +96,7 @@ export function useAssistantEvidence(storeId: number | undefined) {
   const { state } = useLocation();
   const target = state?.assistantEvidence;
   return target && storeId === target.storeId && target.scope === currentSessionScope()
-    ? target.evidence as Pick<Evidence, "kind" | "date" | "month" | "record_id" | "identity"> : null;
+    ? target.evidence as EvidenceTarget : null;
 }
 
 export function BackToAssistant() {

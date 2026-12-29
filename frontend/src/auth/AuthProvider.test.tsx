@@ -8,7 +8,7 @@ import { RouterProvider } from "react-router-dom";
 
 import { StoreProvider, useStore } from "@/stores/StoreProvider";
 import { createAppRouter } from "@/router";
-import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { accountChangeKey, AuthProvider, useAuth } from "@/auth/AuthProvider";
 
 const admin = { id: 1, username: "admin", role: "admin" as const, is_owner: false };
 const member = { id: 2, username: "member", role: "user" as const, is_owner: false };
@@ -179,6 +179,7 @@ describe("authenticated application shell", () => {
 
     expect(await screen.findByRole("heading", { name: "首页" })).toBeInTheDocument();
     expect(loginBody).toEqual({ username: "admin", password: "long-password" });
+    expect(localStorage.getItem(accountChangeKey)).toBe(String(admin.id));
   });
 
   it("keeps the owner flag from the login response without refetching the session", async () => {
@@ -219,6 +220,7 @@ describe("authenticated application shell", () => {
 
     expect(await screen.findByRole("heading", { name: "登录" })).toBeInTheDocument();
     expect(loggedOut).toBe(true);
+    expect(localStorage.getItem(accountChangeKey)).toBe("logout");
   });
 
   it("keeps the session and shows a retryable error when logout fails", async () => {

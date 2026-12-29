@@ -22,5 +22,5 @@ export function message(patch: Partial<Message> = {}): Message {
 }
 
 export function history(...messages: Message[]): Thread {
-  return { epoch: "e1", available: true, active_request: null, messages, memories: [], has_more: false };
+  return { owner_id: 10, epoch: "e1", available: true, active_request: null, messages, memories: [], has_more: false };
 }

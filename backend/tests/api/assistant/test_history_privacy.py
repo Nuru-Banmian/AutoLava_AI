@@ -13,6 +13,16 @@ def history(site):
     return str(json.loads(reference)["历史摘要_非当前事实"])
 
 
+async def test_same_store_account_switch_rejects_previous_owners_epoch_and_text(site):
+    assert (await site.get())["owner_id"] == 2
+    assert (await site.get(client=site.owner))["owner_id"] == 1
+    body = {"epoch": site.epoch, "request_id": "old-input", "text": "旧账号的输入"}
+    refused = await site.owner.post(site.base + "/messages", json=body)
+    assert refused.status_code == 409 and not site.model.sent
+    assert not (await site.get(client=site.owner))["messages"]
+    assert not (await site.get())["messages"]
+
+
 @pytest.mark.parametrize(
     ("flag", "query", "marker"),
     [

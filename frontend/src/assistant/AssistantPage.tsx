@@ -276,7 +276,7 @@ function Conversation({ store, userId }: WorkspaceProps) {
   const position = state?.assistantPosition as Position | undefined;
   const restore = position && position.storeId === store.id && position.userId === userId
     && Number.isSafeInteger(position.count) && position.count % 2 === 0 ? position : null;
-  const session = useAssistantThread(store.id, restore?.count);
+  const session = useAssistantThread(store.id, userId, restore?.count);
   const thread = session.thread;
   if (!thread) return <section className="grid gap-3 p-4">
     <h1 className="text-xl font-semibold">AI 助手</h1>
