@@ -76,19 +76,19 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
 }
 
-test("询问星期直接显示门店当地日期，刷新后仍可查看", async ({ page, request }) => {
+test("模型根据门店当地时间回答星期，刷新后仍可查看", async ({ page, request }) => {
   const { username } = await fixtures(request);
   await login(page, username);
   await button(page, "问 AI").click();
   await page.getByLabel("提问", { exact: true }).fill("今天是星期几？");
-  const answer = page.getByText(/按门店当地时间，今天是 \d+年\d+月\d+日，星期[一二三四五六日]。/);
+  const answer = page.locator("strong").filter({ hasText: /^星期[一二三四五六日]$/ });
   await test.step("点击发送到显示星期", async () => {
     await button(page, "发送").click();
     await answer.waitFor({ state: "visible" });
   });
   await expect(page.getByLabel("提问", { exact: true })).toHaveValue("");
-  await page.getByText("查看核对过程", { exact: true }).click();
-  await expect(page.getByText("核对门店当地时间", { exact: true })).toBeVisible();
+  await expect(page.getByText("查看核对过程", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/AI 回复仅供参考/)).toHaveCount(0);
   await page.reload();
   await expect(answer).toHaveCount(1);
   await expect(answer).toBeVisible();
@@ -105,16 +105,35 @@ test("简答突出金额和未录入日期，保留明细、核对入口和 Mark
   await expect(answer.locator("strong").filter({ hasText: "12 月 28 日未录入" })).toBeVisible();
   await expect(answer.getByText(/经营日均台账营业额 €290/)).not.toBeVisible();
   await fits(page);
-  await answer.getByText("查看核算明细", { exact: true }).click();
+  await expect(answer.getByText("2025-12-28 未录入", { exact: true })).not.toBeVisible();
+  await answer.getByText("查看依据", { exact: true }).click();
   await expect(answer.getByText(/经营日均台账营业额 €290/)).toBeVisible();
-  await answer.getByText("查看核算明细", { exact: true }).click();
+  await answer.getByText("查看依据", { exact: true }).click();
   await ask(page, "给我整理桌面的建议");
   await expect(page.locator("strong").filter({ hasText: "清空桌面" })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "工具归位" })).toBeVisible();
   await page.reload();
   await expect(answer.locator("strong").filter({ hasText: "€290" })).toBeVisible();
+  await answer.getByText("查看依据", { exact: true }).click();
   await button(page, "2025-12-28 未录入").click();
   await expect(page).toHaveURL(/database\?.*date=2025-12-28/);
+  await fits(page);
+});
+
+test("追问原因时展示模型的新增解释，核算明细仍能单独展开", async ({ page, request }) => {
+  const { username } = await fixtures(request);
+  await login(page, username);
+  await button(page, "问 AI").click();
+  await ask(page, "比较这两个月");
+  await expect(page.locator("strong").filter({ hasText: "少了 €900" })).toBeVisible();
+  await ask(page, "为什么？");
+  const why = page.getByRole("article", { name: "AI 回复" }).last();
+  await expect(why.locator("strong").filter({ hasText: "结算 -700 欧" })).toBeVisible();
+  await expect(why.locator(".assistant-markdown").first()).not.toContainText("少了 €900");
+  await expect(why.getByText("这里对比的是已录入的收入。")).toBeHidden();
+  await why.getByText("查看依据", { exact: true }).click();
+  await expect(why.getByText("这里对比的是已录入的收入。")).toBeInViewport();
+  await expect(why.getByText(/总收入差额 −€900/)).toBeVisible();
   await fits(page);
 });
 
@@ -132,11 +151,10 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
   await button(page, "本月收入怎么构成").click();
   await expect(page.getByLabel("提问", { exact: true })).toHaveValue("本月收入怎么构成");
   await ask(page, "比较这两个月");
-  await expect(page.locator("strong").filter({ hasText: /总收入差额 −€900/ })).toBeVisible();
-  await expect(page.locator(".assistant-markdown").getByText(/建议先核对未统计日期/)).toBeVisible();
-  await page.getByText("查看核算明细", { exact: true }).click();
+  await expect(page.locator("strong").filter({ hasText: "少了 €900" })).toBeVisible();
+  await expect(page.locator(".assistant-markdown").getByText(/建议先核对未统计日期/)).toHaveCount(0);
+  await page.getByText("查看依据", { exact: true }).click();
   await expect(page.getByText(/未统计日期为 2025-11-12、2025-11-13/)).toBeVisible();
-  await page.getByText("查看核算明细", { exact: true }).click();
   const chart = page.getByRole("slider", { name: "收入对比" });
   await expect(chart).toHaveAttribute("aria-valuetext", /总收入 €8\.100，台账营业额 €7\.600，已确认结算 €500/);
   await button(page, "上一个数据点").click();
@@ -165,7 +183,7 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
   try {
     await login(other, username);
     await button(other, "问 AI").click();
-    await expect(other.locator("strong").filter({ hasText: /总收入差额 −€900/ })).toBeVisible();
+    await expect(other.locator("strong").filter({ hasText: "少了 €900" })).toBeVisible();
     await fits(other);
     await button(other, "确认保存").click();
     await expect(other.getByText(/每日台账已修改/)).toBeVisible();
@@ -177,7 +195,7 @@ test("两端在同一段对话中查账、修改草稿、提交、复查和独�
       pending_amount: 400, daily_ledger_revenue: 8120, confirmed_settlement_income: 500,
     });
     await ask(page, "现在差多少");
-    await expect(page.locator("strong").filter({ hasText: /总收入差额 −€380/ })).toBeVisible();
+    await expect(page.locator("strong").filter({ hasText: "少了 €380" })).toBeVisible();
     await expect(chart.first()).toHaveAttribute("aria-valuetext", /总收入 €8\.100/);
     await expect(chart.last()).toHaveAttribute("aria-valuetext", /总收入 €8\.620/);
     await ask(page, "记住我的偏好");

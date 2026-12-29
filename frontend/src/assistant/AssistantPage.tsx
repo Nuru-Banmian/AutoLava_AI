@@ -219,7 +219,9 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
           {!messages.length && thread.available && <Welcome store={store} fill={fill} />}
           {messages.map((message, i) => {
             const prior = messages[i - 1];
+            const previous = messages[i - 2];
             return <ConversationMessage key={message.id} message={message} store={store} open={open}
+              previousReply={previous?.role === "assistant" ? previous.brief_markdown : undefined}
               busy={session.busy} update={session.updateCard} disabled={disabled}
               askAgain={thread.available && prior?.role === "user" ? () => {
                 setRange(prior.range ?? null);
@@ -243,7 +245,6 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
             className="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-accent px-2 py-1 text-xs font-medium text-accent-foreground" onClick={() => setRange(null)}>
             <CalendarDays size={14} aria-hidden />{range.start} 至 {range.end}<X size={14} aria-hidden />
           </button>
-          <small className="hidden text-xs text-muted-foreground sm:block">以提问中指定的日期为准</small>
         </div>}
         <div className="flex min-w-0 items-end gap-2">
           <textarea aria-label="提问" ref={input} rows={1} maxLength={4000} value={text} disabled={!thread.available}
@@ -264,9 +265,6 @@ function Chat({ store, userId, thread, session, position }: WorkspaceProps & {
           </Button>}
         </div>
       </form>
-      <p className="assistant-caption text-center text-xs text-muted-foreground">
-        {session.running ? "正在回答，可以先写下一个问题。" : "AI 回复仅供参考，每笔操作需单独确认。"}
-      </p>
     </footer>
   </section>;
 }

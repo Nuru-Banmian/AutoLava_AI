@@ -7,7 +7,6 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.actions import merge_ledger_arguments, prepare_action
-from app.assistant.briefs import reply_lines
 from app.assistant.comparisons import comparison_reference, split_comparison, summary_reads
 from app.assistant.context import RuntimeContext, json_text, model_json
 from app.assistant.deepseek import ModelError, ToolCall
@@ -71,14 +70,11 @@ class TurnTools:
     blocked: set[str] = field(default_factory=set)
     sensitive: set[str] = field(default_factory=set)
     reads: list[dict] = field(default_factory=list)
+    navigation: list[dict] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     brief_markdown: str | None = None
     steps: int = 0
     used: int = 0
-
-    @property
-    def results(self) -> list[dict]:
-        return [read["data"] for read in self.reads]
 
     @property
     def summaries(self) -> list[str]:
@@ -96,7 +92,7 @@ class TurnTools:
 
     @property
     def evidence(self) -> list:
-        links = self._collect("evidence")
+        links = [*self.navigation, *self._collect("evidence")]
         pair = comparison_reference(summary_reads(self.reads))
         if pair:
             # Store only the canonical dates and display alongside the analysis
@@ -124,7 +120,15 @@ class TurnTools:
         # Only replace superseded snapshots after a successful atomic read.
         old = summary_reads(self.reads)
         count = len(self.reads)
-        await self.invoke(session, scope, ToolCall("reconcile", "query_analytics", json_text(pair)))
+        call = ToolCall("reconcile", "query_analytics", json_text(pair))
+        result = await self.invoke(session, scope, call)
+        # The final reply must be written with the same fresh data as the chart.
+        self.context.messages.extend(
+            [
+                {"role": "assistant", "content": "", "tool_calls": [call.wire()]},
+                result,
+            ]
+        )
         if len(self.reads) > count:
             comparison = self.reads.pop()
             self.reads = [comparison, *(r for r in self.reads if r not in old)]
@@ -164,9 +168,6 @@ class TurnTools:
             arguments = {**arguments, **self.context.page_range}
         outcome = await run_query(session, scope.store, scope.user, name, arguments, self.cache)
         data = outcome["data"]
-        if lines := reply_lines(data, self.question):
-            data = {**data, "reply_lines": lines}
-            outcome = {**outcome, "data": data}
         size = len(json_text(data))
         if size > MAX_RESULT or self.used + size > MAX_DATA:
             raise HTTPException(422, "结果较多，请缩短查询时间或减少字段。本次明细未读完。")

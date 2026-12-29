@@ -1,4 +1,4 @@
-"""Answer standalone calendar questions using the store's local clock."""
+"""Supply local calendar facts without exposing a store's data or chat history."""
 
 import re
 from datetime import UTC, datetime, timedelta
@@ -17,7 +17,7 @@ _QUESTION = re.compile(
 )
 
 
-def calendar_answer(question: str, created_at: datetime, timezone: str) -> str | None:
+def calendar_facts(question: str, created_at: datetime, timezone: str) -> dict | None:
     # Full matching keeps requests like “今天周几，营业额多少” on the normal agent path.
     text = re.sub(r"\s+", "", normalize("NFKC", question)).rstrip("?!。.")
     match = _QUESTION.fullmatch(text)
@@ -27,10 +27,10 @@ def calendar_answer(question: str, created_at: datetime, timezone: str) -> str |
         created_at = created_at.replace(tzinfo=UTC)
     now = created_at.astimezone(ZoneInfo(timezone))
     if match["time"]:
-        return f"门店当地时间是 {now:%H:%M}。"
+        return {"门店当地时间": now.strftime("%H:%M")}
     day = match["day"] or "今天"
     if day == "现在":
         day = "今天"
     date = now.date() + timedelta(days=_DAYS[day])
     weekday = "一二三四五六日"[date.weekday()]
-    return f"按门店当地时间，{day}是 {date.year}年{date.month}月{date.day}日，星期{weekday}。"
+    return {"相对日期": day, "日期": date.isoformat(), "星期": "星期" + weekday}

@@ -27,6 +27,10 @@ class Model:
         self.sent = []
         self.started = asyncio.Event()
 
+    def last_tool_result(self):
+        messages, _tools = self.sent[-1]
+        return json.loads(next(m["content"] for m in reversed(messages) if m["role"] == "tool"))
+
     def queue(self, *steps):
         for step in steps:
             if isinstance(step, tuple):

@@ -1,5 +1,6 @@
 """Real providers may split a comparison or lose the topic after a confirmation."""
 
+import asyncio
 import json
 
 import pytest
@@ -32,9 +33,14 @@ async def test_two_independent_reads_get_one_consistent_income_comparison(site, 
             ("show_chart", {"snapshot_id": "q2", "display": "bar"}),
         ],
         "差额 99999 欧",
+        "11 月比 10 月少了 **€900**。",
         **NOV,
     )
     assert "总收入差额 −€900" in answer["text"] and "99999" not in answer["text"]
+    assert answer["brief_markdown"] == "11 月比 10 月少了 **€900**。"
+    messages = site.model.sent[-1][0]
+    assert messages[-2]["tool_calls"][0]["id"] == messages[-1]["tool_call_id"]
+    assert site.model.last_tool_result()["delta"]["total_income"] == -900
     assert "未统计日期为 2025-11-12、2025-11-13" in answer["text"]
     (chart,) = answer["blocks"]
     assert chart["title"] == "收入对比" and [r[1] for r in chart["rows"]] == [9000, 8100]
@@ -42,6 +48,22 @@ async def test_two_independent_reads_get_one_consistent_income_comparison(site, 
         NOV["start"],
         OCT["start"],
     ]
+
+
+async def test_stop_during_final_model_reply_keeps_reconciled_comparison(site):
+    await seed(site)
+    singles = [("query_analytics", period) for period in (OCT, NOV)]
+    waiting = asyncio.Event()
+    running = asyncio.create_task(
+        site.send("11 月和 10 月相差多少？", singles, "待复核", waiting, request_id="recheck")
+    )
+    async with asyncio.timeout(5):
+        while len(site.model.sent) < 3:
+            await asyncio.sleep(0.01)
+    await site.mobile.post(site.base + "/stop", json={"epoch": site.epoch, "request_id": "recheck"})
+    stopped = await asyncio.wait_for(running, 5)
+    assert stopped["status"] == "stopped" and not stopped["brief_markdown"]
+    assert "总收入差额 −€900" in stopped["text"] and "待复核" not in stopped["text"]
 
 
 @pytest.mark.parametrize("question", ["现在差多少？", "现在呢"])
@@ -54,11 +76,12 @@ async def test_recompute_after_card_even_if_model_only_replies_in_prose(site, qu
     assert "PrivateFleet" in original["text"]
     card = (await site.send("补记 12 号", DRAFT, "请核对"))["cards"][0]
     calls = len(site.model.sent)
-    ack = await site.send("好")
+    ack = await site.send("好", "卡片尚未提交，需要你点一下。")
     assert "卡片" in ack["text"] and "尚未提交" in ack["text"]
-    assert len(site.model.sent) == calls and not ack["cards"]
+    assert len(site.model.sent) == calls + 1 and not site.model.sent[-1][1] and not ack["cards"]
     await site.decide(card, client=site.mobile)
-    result = await site.send(question, "请说清要比较的月份。")
+    result = await site.send(question, "请说清要比较的月份。", "补记后就差 **€380** 了。")
+    assert result["brief_markdown"] == "补记后就差 **€380** 了。"
     context = json.loads(site.model.sent[-1][0][1]["content"].split("\n", 1)[1])
     assert "PrivateFleet" not in str(context) and "8100" not in str(context)
     assert context["上次收入对比区间"]["compare_start"] == OCT["start"]
@@ -80,6 +103,18 @@ async def test_no_implicit_pair_for_separate_or_ambiguous_queries(site):
     assert not no_pair["evidence"]
 
 
+async def test_advice_followup_can_see_both_periods_after_two_separate_tables(site):
+    await seed(site)
+    await site.send("本月收入", ("query_analytics", YEAR_END), "十二月")
+    tables = [("query_analytics", {**period, "display": "table"}) for period in (OCT, NOV)]
+    await site.send("把 10、11 月的收入分别做成表格", tables, "请看两月表格。")
+    advice = "先查 **11 月 12 日和 13 日** 的未统计记录。"
+    reply = await site.send("只用一句话告诉我，应该先核对什么？", PAIR, advice)
+    context = json.loads(site.model.sent[-1][0][1]["content"].split("\n", 1)[1])
+    assert context["最近核对的日期范围（供理解追问）"] == [OCT, NOV]
+    assert reply["brief_markdown"] == advice
+
+
 async def test_home_filter_on_another_device_does_not_replace_confirmed_comparison(site):
     await seed(site)
     await site.send("比较收入", PAIR, "已核对", **NOV)
@@ -90,12 +125,13 @@ async def test_home_filter_on_another_device_does_not_replace_confirmed_comparis
             "请核对",
         )
     )["cards"][0]
-    await site.send("好")
+    await site.send("好", "请点击卡片。")
     await site.decide(card, client=site.mobile)
     answer = await site.send(
         "现在差多少？",
         ("query_analytics", {**YEAR_END, "compare": "last_month"}),
         "已核对",
+        "11 月现比 10 月少 €380。",
         client=site.mobile,
         **YEAR_END,
     )

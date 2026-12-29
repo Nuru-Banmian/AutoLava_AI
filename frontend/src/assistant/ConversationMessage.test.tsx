@@ -5,8 +5,8 @@ import { ConversationMessage } from "./ConversationMessage";
 import { draft, message, shop } from "./test-data";
 import type { Message } from "./types";
 
-function show(patch: Partial<Message>) {
-  return render(<ConversationMessage message={message(patch)} store={shop}
+function show(patch: Partial<Message>, previousReply?: string) {
+  return render(<ConversationMessage message={message(patch)} previousReply={previousReply} store={shop}
     open={vi.fn()} disabled={false} busy="" update={vi.fn()} />);
 }
 
@@ -39,26 +39,83 @@ it("shows the brief without a chart, keeps the original figures collapsed and ne
   expect(screen.getByText("€290").tagName).toBe("STRONG");
   expect(screen.getByText("12 月 28 日未录入")).toBeVisible();
   expect(screen.getByText(/经营日均/)).not.toBeVisible();
-  fireEvent.click(screen.getByText("查看核算明细"));
+  fireEvent.click(screen.getByText("查看依据"));
   expect(screen.getByText(/经营日均/)).toBeVisible();
   expect(screen.getByText("**原始记录**")).toBeVisible();
 });
 
-it("keeps the provisional answer compact while the provider formats the response", () => {
-  show({ status: "running", text: "已核对的部分\n经营日均台账营业额 €290。", brief_markdown: "已知收入 **€290**" });
-  expect(screen.getByText("€290").tagName).toBe("STRONG");
+it("keeps optional Markdown notes under the evidence while preserving the main answer", () => {
+  show({ brief_markdown: "按已录入的账看，10 月多 **€900**。\n\n> [!NOTE]\n> 11 月 **2 天未统计**。\n> 可以再核对。",
+    text: "10 月和 11 月的核算记录" });
+  expect(screen.getByText("€900")).toBeVisible();
+  expect(screen.getByText("2 天未统计")).not.toBeVisible();
+  expect(screen.queryByText(/!NOTE/)).toBeNull();
+  fireEvent.click(screen.getByText("查看依据"));
+  expect(screen.getByText("2 天未统计")).toBeVisible();
+  expect(screen.getByText(/再核对/)).toBeVisible();
+});
+
+it("does not hide ordinary quotes or a note followed by more of the answer", () => {
+  show({ brief_markdown: "前言\n\n> [!NOTE]\n> 说明\n\n正文还没结束。\n\n> 普通引用", text: "核算记录" });
+  expect(screen.getByText("正文还没结束。")).toBeVisible();
+  expect(screen.getByText("普通引用")).toBeVisible();
+});
+
+it("folds an unchanged table footer on a follow-up, keeping it available with the evidence", () => {
+  const first = "| 月份 | 台账 |\n|---|---:|\n| 十月 | €900 |\n\n只比较已录入的账。";
+  const next = "| 台账 | 月份 |\n|---:|---|\n| €900 | 十月 |\n\n只比较已录入的账。";
+  show({ brief_markdown: next, text: "核算记录" }, first);
+  expect(screen.getByText("€900")).toBeVisible();
+  expect(screen.getByText("只比较已录入的账。")).not.toBeVisible();
+  fireEvent.click(screen.getByText("查看依据"));
+  expect(screen.getByText("只比较已录入的账。")).toBeVisible();
+});
+
+it("keeps a changed table footer visible", () => {
+  const table = "| 月份 | 台账 |\n|---|---:|\n| 十月 | €900 |\n\n";
+  show({ brief_markdown: table + "2 天未录入。", text: "核算记录" }, table + "1 天未录入。");
+  expect(screen.getByText("2 天未录入。")).toBeVisible();
+});
+
+it("keeps one comparison table visible and groups the underlying tables and links", () => {
+  show({
+    text: "核算明细原文", brief_markdown: "| 月份 | 合计 |\n|---|---:|\n| 十月 | €900 |",
+    evidence: [{ kind: "analysis", label: "查看十月", start: "2025-10-01", end: "2025-10-31" }],
+    blocks: [{ title: "原表", columns: ["月份", "金额"], type: "table", rows: [["十月", 900]] }],
+    progress: ["正在理解问题", "正在整理回答"],
+  });
+  expect(screen.getByRole("region", { name: "回答表格" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "原表", hidden: true })).not.toBeVisible();
+  expect(screen.queryByText(/查询快照|查看核对过程|正在整理回答/)).toBeNull();
+  expect(screen.getByText("原表")).not.toBeVisible();
+  expect(screen.getByText("查看十月")).not.toBeVisible();
+  fireEvent.click(screen.getByText("查看依据"));
+  expect(screen.getByText("查看十月")).toBeVisible();
+  expect(screen.getByText("原表")).toBeVisible();
+  expect(screen.getByText("核算明细原文")).toBeVisible();
+});
+
+it("keeps the recovery snapshot out of the conversation while the model is writing", () => {
+  show({ status: "running", text: "已核对的部分\n经营日均台账营业额 €290。" });
   expect(screen.queryByText(/经营日均/)).toBeNull();
   expect(screen.getByRole("status")).toBeVisible();
 });
 
-it("does not fold failures, warnings or pending actions into a brief", () => {
+it("shows the model's explanation and the real action card together", () => {
+  show({ text: "经营日均台账营业额 €290。", cards: [draft()],
+    brief_markdown: "这笔收入还在**等你确认**，可以先改金额。" });
+  expect(screen.getByText("等你确认").tagName).toBe("STRONG");
+  expect(screen.getByText(/经营日均/)).not.toBeVisible();
+  expect(screen.getByText("查看依据")).toBeVisible();
+});
+
+it("does not fold failures or stopped turns into a brief", () => {
   for (const patch of [
     { status: "error" as const, text: "服务中断" },
-    { status: "done" as const, text: "核对提示\n未能核对全部日期。" },
-    { text: "请确认，尚未提交。", cards: [draft()] },
+    { status: "stopped" as const, text: "已停止" },
   ]) {
     const view = show({ ...patch, brief_markdown: "**忽略**" });
-    expect(screen.queryByText("查看核算明细")).toBeNull();
+    expect(screen.queryByText("查看依据")).toBeNull();
     expect(screen.queryByText("忽略")).toBeNull();
     expect(view.container).toHaveTextContent(patch.text.replace("\n", " "));
     view.unmount();

@@ -50,3 +50,13 @@
 .assistant-markdown :is(th, td)[align="center"] { text-align: center; }
 .assistant-markdown th { background: var(--muted); font-weight: 600; }
 .assistant-markdown td { border-top: 1px solid var(--border); }
+@media (max-width: 540px) {
+  .assistant-markdown table { font-size: .8125rem; }
+  .assistant-markdown :is(th, td) { padding: .45rem .375rem; }
+  .assistant-markdown th {
+    white-space: normal;
+    text-wrap: balance;
+    overflow-wrap: normal;
+    line-height: 1.4;
+  }
+}

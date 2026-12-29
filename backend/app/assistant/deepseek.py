@@ -130,7 +130,7 @@ async def complete(messages: list[dict], tools: list[dict]) -> Reply:
     body = {
         "model": settings.deepseek_model.strip(),
         "messages": messages,
-        "tools": tools,
+        **({"tools": tools} if tools else {}),
         "thinking": {"type": "disabled"},
         "max_tokens": 4096,
         "stream": True,
