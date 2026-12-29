@@ -1,5 +1,4 @@
 import asyncio
-import json
 
 from sqlalchemy import func, select
 
@@ -48,7 +47,7 @@ async def test_reconcile_then_confirm_and_requery_the_known_example(site):
     assert message["blocks"][0]["type"] == "bar"
     assert any(e["date"] == DAY for e in message["evidence"])
     assert any(e["kind"] == "analysis" for e in message["evidence"])
-    latest = json.loads(site.model.sent[-1][0][-1]["content"])
+    latest = site.model.last_tool_result()
     assert latest["current"]["total_income"] == 8100
     assert latest["previous"]["total_income"] == 9000
     assert latest["delta"]["daily_ledger_revenue"] == -200
@@ -58,7 +57,7 @@ async def test_reconcile_then_confirm_and_requery_the_known_example(site):
     card = proposal["cards"][0]
     assert "已保存" not in proposal["text"] and card["status"] == "pending"
     assert "payload" not in card and "target_key" not in card
-    ack = await site.send("好的")
+    ack = await site.send("好的", "还要点一下卡片，尚未提交。")
     assert "尚未提交" in ack["text"] and not ack["cards"]
     assert (await site.desktop.get(f"/api/ledger/1/{DAY}")).json()["is_open"] == "未统计"
     receipt = await site.decide(card, client=site.mobile)
@@ -89,7 +88,7 @@ async def test_same_numbers_cannot_change_business_metric_sign_date_or_receipt(s
     assert "总收入 €300" not in text and "增加" not in text and "已到账" not in text
     assert "15 号" not in text and "未统计日期为 2025-11-12" in text
     assert "North Fleet" in text and "待到账 €300" in text
-    assert "建议先核对未统计日期" in text and not message["cards"]
+    assert "建议先核对未统计日期" not in text and not message["cards"]
     proposal = await site.send(
         "先核对 North Fleet 整笔到账", ("prepare_settlement_confirm", filters), "已到账"
     )
@@ -118,7 +117,7 @@ async def test_ledger_lookup_needs_explicit_detail_request_for_weather_and_event
     message = await site.send("当天营业额", ("query_ledger", dates), "当天休息")
     assert "2025-11-12 营业 €300" in message["text"] and "休息" not in message["text"]
     assert "私人记录" not in str(site.model.sent[-1][0])
-    assert "weather" not in json.loads(site.model.sent[-1][0][-1]["content"])["rows"][0]
+    assert "weather" not in site.model.last_tool_result()["rows"][0]
     detail = await site.send(
         "当天事件和天气", ("query_ledger", {**dates, "details": True}), "当天是阴天"
     )

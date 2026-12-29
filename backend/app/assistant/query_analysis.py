@@ -329,6 +329,16 @@ async def analytics(
         _compare_groups(args.group_by, current.get("rows", []), prior_rows)
         delta, rate = _compare(current, previous)
         data.update(previous=previous, delta=delta, change_percent=rate)
+        # Keep the direction unambiguous even when the earlier month is the
+        # subject of the question. Do not rank equal or unknown totals.
+        if gap := delta["total_income"]:
+            higher, lower = (current, previous) if gap > 0 else (previous, current)
+            fields = ("start", "end", "total_income")
+            data["income_comparison"] = {
+                "higher": {key: higher[key] for key in fields},
+                "lower": {key: lower[key] for key in fields},
+                "absolute_gap": abs(gap),
+            }
         change = rate["total_income"]
         percent = "" if change is None else f"（{change:g}%）".replace("-", "−")
         headline = (

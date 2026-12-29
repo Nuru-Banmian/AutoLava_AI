@@ -1,4 +1,4 @@
-"""Exercise both Markdown and its accounting checks through authenticated turns."""
+"""The model writes the conversation. The original snapshot remains independently available."""
 
 import asyncio
 import json
@@ -12,16 +12,17 @@ from app.models.assistant import AssistantTurn
 from app.models.identity import Store
 
 QUERY = ("query_analytics", {"start": "2025-12-28", "end": "2025-12-29"})
-HEADLINE = "已知收入 **€290**（2025 年 12 月 28–29 日）"
-GAP = "**12 月 28 日未录入**。"
 
 
-async def test_verified_markdown_from_provider_and_history(site):
+@pytest.mark.parametrize(
+    "markdown", ["记上了 **€290** 的收入，28 日还空着。", "这两天共 €290。", "**€290**"]
+)
+async def test_provider_controls_wording_and_level_of_detail(site, markdown):
     await site.save("2025-12-29", 290)
-    markdown = f"- {HEADLINE}\n- {GAP}"
     message = await site.send("收入多少", QUERY, markdown)
-    tool = json.loads(site.model.sent[-1][0][-1]["content"])
-    assert tool["reply_lines"] == [HEADLINE, GAP]
+    messages = site.model.sent[-1][0]
+    tool = site.model.last_tool_result()
+    assert "reply_lines" not in tool and "reply_lines" not in messages[0]["content"]
     assert tool["current"]["missing_dates"] == ["2025-12-28"]
     assert message["brief_markdown"] == markdown
     assert "经营日均" in message["text"] and "整笔计入" in message["text"]
@@ -34,72 +35,62 @@ async def test_verified_markdown_from_provider_and_history(site):
     history = (await site.get(client=site.mobile))["messages"]
     assert history[-1]["brief_markdown"] == markdown
     assert history[-2]["brief_markdown"] is None
-    fresh = await site.send("现在呢", QUERY, "€290")
-    assert fresh["brief_markdown"] == "收入 **€315**（2025 年 12 月 28–29 日）"
+    fresh = await site.send("现在呢", QUERY, "补上之后共 **€315**。")
+    assert fresh["brief_markdown"] == "补上之后共 **€315**。"
+    assert "€315" in fresh["text"]
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        f"{HEADLINE}\n\n{GAP}\n\n已经保存。",
-        f"{HEADLINE.replace('€290', '−€290')}\n\n{GAP}",
-        f"{HEADLINE}\n\n**12 月 29 日未录入**。",
-        HEADLINE,
-        "[€290](https://example.com)",
-    ],
-)
-async def test_changed_fact_dropped_gap_or_extra_claim_use_verified_fallback(site, bad):
-    await site.save("2025-12-29", 290)
-    message = await site.send("收入多少", QUERY, bad)
-    assert message["brief_markdown"] == f"{HEADLINE}\n\n{GAP}"
+async def test_followup_gets_the_visible_conversation_and_fresh_comparison(site):
+    await site.save("2025-11-01", 300)
+    await site.save("2025-11-02", 500)
+    await site.save("2025-12-01", 900)
+    dec = {"start": "2025-12-01", "end": "2025-12-29"}
+    nov = {"start": "2025-11-01", "end": "2025-11-30"}
+    pair = {**dec, "compare_start": nov["start"], "compare_end": nov["end"]}
+    answers = ["12 月录了 **€900**。", "11 月是 €800。", "这个月多了 **€100**。"]
+    questions = ["这个月收入多少？", "上个月呢？", "这两个月收入相差多少？"]
+    for question, args, answer in zip(questions, [dec, nov, pair], answers, strict=True):
+        msg = await site.send(question, ("query_analytics", args), answer)
+        assert msg["brief_markdown"] == answer
+    why = "关键在**日均营业额**。12 月只记了一天，却收了 €900，11 月平均每天 €400。"
+    reply = await site.send("为什么？", ("query_analytics", pair), why, client=site.mobile)
+    messages = site.model.sent[-1][0]
+    history = json.loads(messages[1]["content"].split("\n", 1)[1])["历史摘要_非当前事实"]
+    assert [m["answer"] for m in history] == answers
+    assert history[-1]["query_range"] == pair
+    assert "为什么" in messages[0]["content"]
+    assert sum("页面的回复偏好" in m["content"] for m in messages) == 1
+    assert site.model.last_tool_result()["previous"]["average_revenue"] == 400
+    assert reply["brief_markdown"] == why
+    assert "总收入差额 +€100" in reply["text"]
 
 
-async def test_unknown_unreported_real_zero_and_settlement(site):
-    empty = await site.send("收入多少", QUERY, "0")
-    assert "€0" not in empty["brief_markdown"] and "暂无收入数据" in empty["brief_markdown"]
-    await site.save("2025-12-28", state="未统计")
-    one = ("query_analytics", {"start": "2025-12-28", "end": "2025-12-28"})
-    unknown = await site.send("收入多少", one, "0")
-    assert "未统计" in unknown["brief_markdown"] and "€0" not in unknown["brief_markdown"]
-    await site.save("2025-12-29", 0)
-    zero = await site.send("收入多少", QUERY, "0")
-    assert "**€0**" in zero["brief_markdown"] and "28 日未统计" in zero["brief_markdown"]
-    invoice = await site.invoice("2025-12", 200)
-    assert (
-        await site.desktop.post(
-            f"/api/settlements/1/records/{invoice['id']}/confirm",
-            json={"revision": 1},
-        )
-    ).is_success
-    mixed = await site.send("收入多少", QUERY, "0")
-    assert "**€200**" in mixed["brief_markdown"] and "台账 €0" in mixed["brief_markdown"]
-    assert "开票月" in mixed["brief_markdown"]
-    average = await site.send("日均多少", QUERY, "200")
-    assert "经营日均台账营业额 **€0**" in average["brief_markdown"]
-
-
-async def test_chat_details_warnings_and_drafts(site):
+async def test_chat_warnings_and_drafts_keep_model_wording_with_real_controls(site):
     features = "1. **查账**，比较门店收入。\n2. **核对发票**，查看应收款。"
     assert (await site.send("你能做什么", features))["text"] == features
-    fallback = await site.send("用 Markdown 说说你能做什么", "我可以帮你记账，已保存。")
-    assert "**查账**" in fallback["text"] and "**记账**" in fallback["text"]
-    assert "已保存" not in fallback["text"] and "二次确认" in fallback["text"]
+    help_text = "我可以帮你记账、查收入，每一笔都需要你点卡片确认。"
+    assert (await site.send("可以做什么", help_text))["text"] == help_text
+    help_text = "我能查最近 7 天的收入、已确认到账和待到账的记录，也能帮你准备修改草稿。"
+    assert (await site.send("你能做什么", help_text))["text"] == help_text
     invented = "1. **收入** €999。"
     assert "999" not in (await site.send("收入多少", invented))["text"]
     chat = "可以先**列出目标**。\n\n- 分配任务\n- 跟进进展"
     assert (await site.send("如何组织工作", chat))["text"] == chat
-    detail = await site.send("列出明细", QUERY, "总结")
-    assert detail["brief_markdown"] is None
-    warning = await site.send("收入多少", [QUERY, ("query_ledger", {"start": "x"})], "总结")
-    assert not warning["brief_markdown"] and "核对提示" in warning["text"]
+    warning = await site.send("收入多少", [QUERY, ("query_ledger", {"start": "x"})], "明细没查全。")
+    assert warning["brief_markdown"] == "明细没查全。" and "核对提示" in warning["text"]
     save = ("prepare_ledger_save", {"date": "2025-12-29", "daily_revenue": 290})
-    draft = await site.send("收入多少，29 日记 290", [QUERY, save], "已保存")
-    assert draft["cards"] and not draft["brief_markdown"] and "尚未提交" in draft["text"]
+    explanation = "已准备好修改草稿，核对后点**确认**才会生效。"
+    draft = await site.send("收入多少，29 日记 290", [QUERY, save], explanation)
+    assert draft["cards"] and draft["brief_markdown"] == explanation
+    unsafe = await site.send("29 日记 290", save, "已保存")
+    assert unsafe["cards"] and not unsafe["brief_markdown"] and "尚未提交" in unsafe["text"]
 
 
 async def test_brief_is_hidden_with_restricted_snapshot(site):
     await site.invoice("2025-11", 550)
-    message = await site.send("待到账多少", ("query_settlements", {"status": "pending"}), "€55")
+    message = await site.send(
+        "待到账多少", ("query_settlements", {"status": "pending"}), "还有 **€550** 待到账。"
+    )
     assert "**€550**" in message["brief_markdown"]
     async with site.sessions.begin() as session:
         (await session.get(Store, 1)).company_settlement_enabled = False
@@ -107,7 +98,7 @@ async def test_brief_is_hidden_with_restricted_snapshot(site):
     assert hidden["brief_markdown"] is None and not hidden["evidence"] and "隐藏" in hidden["text"]
 
 
-async def test_legacy_summary_keeps_only_the_known_missing_count(site):
+async def test_legacy_snapshot_does_not_regenerate_an_answer(site):
     await site.save("2025-12-29", 290)
     message = await site.send("收入多少", QUERY, "请核对漏记")
     async with site.sessions.begin() as session:
@@ -116,10 +107,10 @@ async def test_legacy_summary_keeps_only_the_known_missing_count(site):
     await site.save("2025-12-28", 100)
     historical = (await site.get())["messages"][-1]
     assert historical["text"] == message["text"]
-    assert historical["brief_markdown"] == f"{HEADLINE}\n\n**1 天未录入**。"
+    assert historical["brief_markdown"] is None
 
 
-async def test_polling_shows_a_verified_brief_but_never_hides_a_stop(site):
+async def test_polling_has_no_substitute_reply_and_stopping_keeps_snapshot(site):
     await site.save("2025-12-29", 290)
     waiting = asyncio.Event()
     task = asyncio.create_task(site.send("收入多少", QUERY, waiting, request_id="brief"))
@@ -127,27 +118,21 @@ async def test_polling_shows_a_verified_brief_but_never_hides_a_stop(site):
         while len(site.model.sent) < 2:
             await asyncio.sleep(0.01)
     partial = (await site.get(client=site.mobile))["messages"][-1]
-    assert partial["status"] == "running" and partial["brief_markdown"] == f"{HEADLINE}\n\n{GAP}"
+    assert partial["status"] == "running" and not partial["brief_markdown"]
+    assert "€290" in partial["text"]
     await site.mobile.post(site.base + "/stop", json={"epoch": site.epoch, "request_id": "brief"})
     stopped = await asyncio.wait_for(task, 5)
     assert stopped["status"] == "stopped" and not stopped["brief_markdown"]
     assert "已停止" in stopped["text"] and "€290" in stopped["text"]
 
 
-async def test_explicit_details_and_operating_days_are_not_replaced_with_income(site):
-    await site.save("2025-12-29", 290)
-    detail = await site.send("收入明细", QUERY, "请核对漏记")
-    assert detail["brief_markdown"] is None and "经营日均" in detail["text"]
-    days = await site.send("营业了几天", QUERY, "两天")
-    assert "经营 **1 天**" in days["brief_markdown"] and GAP in days["brief_markdown"]
-    assert "€" not in days["brief_markdown"]
-
-
-async def test_rest_day_and_truncated_dates_remain_visible(site):
+async def test_rest_day_and_truncated_dates_remain_available_to_the_model(site):
     today = datetime.now(ZoneInfo("Europe/Rome")).date()
     await site.save(today.isoformat(), 0, state="休息")
     future = (today + timedelta(days=3)).isoformat()
     query = ("query_analytics", {"start": today.isoformat(), "end": future})
-    message = await site.send("收入多少", query, "0")
-    assert "**休息**" in message["brief_markdown"] and "**€0**" in message["brief_markdown"]
-    assert f"只统计到 {today}" in message["brief_markdown"]
+    message = await site.send("收入多少", query, "今天休息。")
+    result = site.model.last_tool_result()
+    assert result["current"]["end"] == today.isoformat()
+    assert message["brief_markdown"] == "今天休息。"
+    assert "休息" in message["text"] or "€0" in message["text"]

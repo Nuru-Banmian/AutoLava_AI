@@ -61,25 +61,25 @@ async def test_invoice_and_company_maintenance_have_an_authorized_local_page_onl
         "删除一笔开票记录",
         "请把结算公司改名",
     ):
-        response = await site.send(text)
+        response = await site.send(text, "这项请在发票页面手动处理。")
         assert not response["cards"] and "请在发票页面" in response["text"]
         (link,) = response["evidence"]
         assert link["kind"] == "settlement" and link["record_id"] is None
         assert link["month"] == datetime.now(zone).strftime("%Y-%m")
-    assert not site.model.sent
+    assert all(not tools for _, tools in site.model.sent)
     async with site.sessions.begin() as session:
         assert await session.scalar(select(func.count()).select_from(SettlementRecord)) == 0
         assert await session.scalar(select(func.count()).select_from(AssistantOperation)) == 0
         (await session.get(Store, 1)).company_settlement_enabled = False
     hidden = await site.get()
     assert all(not msg["evidence"] for msg in hidden["messages"])
-    unavailable = await site.send("登记发票")
+    unavailable = await site.send("登记发票", "本店未启用公司结算。")
     assert "未启用" in unavailable["text"] and not unavailable["evidence"]
     async with site.sessions.begin() as session:
         store = await session.get(Store, 1)
         store.company_settlement_enabled = True
         store.is_active = False
-    archived = await site.send("新增结算公司")
+    archived = await site.send("新增结算公司", "门店已归档。")
     assert "归档" in archived["text"] and not archived["evidence"]
 
 

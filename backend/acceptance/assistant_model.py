@@ -10,19 +10,29 @@ from app.assistant.deepseek import Reply, ToolCall
 
 
 async def complete(messages, tools, *, invoice_amount=300):
+    question = next(m["content"] for m in reversed(messages) if m["role"] == "user")
     if messages[-1]["role"] == "tool":
         response = json.loads(messages[-1]["content"])
         if "error" in response:
             return Reply(text=response["error"])
-        if response.get("reply_lines") and response.get("current", {}).get("start") == "2025-12-28":
-            return Reply(text="\n\n".join(response["reply_lines"]))
+        current = response.get("current", {})
+        if current.get("start") == "2025-12-28" and current.get("total_income") == 290:
+            return Reply(text="这两天记了 **€290**，**12 月 28 日未录入**。")
         if "delta" in response and response["current"]["start"] == "2025-11-01":
+            if question == "为什么？":
+                settlement = response["delta"]["confirmed_settlement_income"]
+                ledger = response["delta"]["daily_ledger_revenue"]
+                return Reply(
+                    text=f"看两部分的变化，**结算 {settlement:+} 欧**，台账 {ledger:+} 欧。"
+                )
             delta = response["delta"]["total_income"]
             direction = "少了" if delta < 0 else "多了"
-            comparison = f"{direction} {abs(delta)} 欧" if delta else "持平"
-            return Reply(text=f"核对结果，11 月比 10 月{comparison}。请检查未统计日期。")
+            comparison = f"**{direction} €{abs(delta)}**" if delta else "持平"
+            return Reply(text=f"按已录入的账，11 月比 10 月{comparison}。")
         return Reply(text="请核对查询结果。")
-    question = messages[-1]["content"]
+    if question == "今天是星期几？":
+        facts = json.loads(messages[1]["content"].split("\n", 1)[1])
+        return Reply(text=f"今天是**{facts['星期']}**。")
     if question == "等一下":
         await asyncio.sleep(20)
         return Reply(text="超时后不应出现")
@@ -30,7 +40,7 @@ async def complete(messages, tools, *, invoice_amount=300):
         name, args = "query_analytics", {"start": "2025-12-28", "end": "2025-12-29"}
     elif question == "给我整理桌面的建议":
         return Reply(text="先**清空桌面**。\n\n- 文件归档\n- 工具归位")
-    elif question in ("比较这两个月", "现在差多少", "比较 2025 年 11 月和 10 月"):
+    elif question in ("比较这两个月", "现在差多少", "比较 2025 年 11 月和 10 月", "为什么？"):
         args = {
             "start": "2025-11-01",
             "end": "2025-11-30",

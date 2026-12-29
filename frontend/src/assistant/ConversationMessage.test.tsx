@@ -44,18 +44,24 @@ it("shows the brief without a chart, keeps the original figures collapsed and ne
   expect(screen.getByText("**原始记录**")).toBeVisible();
 });
 
-it("keeps the provisional answer compact while the provider formats the response", () => {
-  show({ status: "running", text: "已核对的部分\n经营日均台账营业额 €290。", brief_markdown: "已知收入 **€290**" });
-  expect(screen.getByText("€290").tagName).toBe("STRONG");
+it("keeps the recovery snapshot out of the conversation while the model is writing", () => {
+  show({ status: "running", text: "已核对的部分\n经营日均台账营业额 €290。" });
   expect(screen.queryByText(/经营日均/)).toBeNull();
   expect(screen.getByRole("status")).toBeVisible();
 });
 
-it("does not fold failures, warnings or pending actions into a brief", () => {
+it("shows the model's explanation and the real action card together", () => {
+  show({ text: "经营日均台账营业额 €290。", cards: [draft()],
+    brief_markdown: "这笔收入还在**等你确认**，可以先改金额。" });
+  expect(screen.getByText("等你确认").tagName).toBe("STRONG");
+  expect(screen.getByText(/经营日均/)).not.toBeVisible();
+  expect(screen.getByText("查看核算明细")).toBeVisible();
+});
+
+it("does not fold failures or stopped turns into a brief", () => {
   for (const patch of [
     { status: "error" as const, text: "服务中断" },
-    { status: "done" as const, text: "核对提示\n未能核对全部日期。" },
-    { text: "请确认，尚未提交。", cards: [draft()] },
+    { status: "stopped" as const, text: "已停止" },
   ]) {
     const view = show({ ...patch, brief_markdown: "**忽略**" });
     expect(screen.queryByText("查看核算明细")).toBeNull();

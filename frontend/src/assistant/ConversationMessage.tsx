@@ -37,29 +37,19 @@ function Progress({ message }: { message: Message }) {
 }
 
 function AnswerText({ message }: { message: Message }) {
+  if (message.status === "running") return null;
   const plain = <p className="whitespace-pre-wrap leading-[1.85]">{message.text}</p>;
-  if (message.cards.length || message.text.includes("核对提示\n")) return plain;
-  if (message.status === "running" && message.brief_markdown) return <AnswerMarkdown text={message.brief_markdown} brief />;
   if (message.status !== "done") return plain;
-  if (!message.brief_markdown && !message.blocks.length && !message.evidence.length) {
-    return <AnswerMarkdown text={message.text} />;
-  }
-  const paragraphs = message.text.split("\n\n");
-  // Keep the previous chart layout for historical snapshots without a separate brief.
-  if (!message.brief_markdown && (message.blocks.length !== 1 || paragraphs.length < 4
-    || message.text.length < 220)) return plain;
-  const details = message.brief_markdown ? paragraphs : paragraphs.slice(1, -1);
+  if (!message.brief_markdown) return <AnswerMarkdown text={message.text} />;
   return <div className="grid min-w-0 gap-1">
-    {message.brief_markdown ? <AnswerMarkdown text={message.brief_markdown} brief /> : <>
-      <p className="whitespace-pre-wrap leading-relaxed font-medium">{paragraphs[0]}</p>
-      <p className="whitespace-pre-wrap text-sm leading-relaxed">{paragraphs.at(-1)}</p>
-    </>}
+    <AnswerMarkdown text={message.brief_markdown} brief />
     <details className="group text-sm">
       <summary className="flex min-h-9 w-fit cursor-pointer list-none items-center gap-1 text-primary">
         查看核算明细<ChevronDown aria-hidden className="size-4 group-open:rotate-180" />
       </summary>
       <div className="mt-1 grid gap-3 border-l-2 pl-3 text-muted-foreground">
-        {details.map((part, i) => <p key={i} className="whitespace-pre-wrap leading-relaxed">{part}</p>)}
+        {message.text.split("\n\n").map((part, i) =>
+          <p key={i} className="whitespace-pre-wrap leading-relaxed">{part}</p>)}
       </div>
     </details>
   </div>;

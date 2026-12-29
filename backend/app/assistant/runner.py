@@ -11,10 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import deepseek
 from app.assistant.answers import final_answer, partial_answer
-from app.assistant.briefs import verified_brief
-from app.assistant.calendar import calendar_answer
+from app.assistant.calendar import calendar_facts
 from app.assistant.cards import create_card
-from app.assistant.context import build_context, configuration
+from app.assistant.context import build_context, configuration, simple_context
 from app.assistant.memory import contains_secret
 from app.assistant.settlement_match import invoice_maintenance
 from app.assistant.threads import (
@@ -43,19 +42,28 @@ class NoLongerActive(Exception):
     pass
 
 
-async def _invoice_page(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> None:
+async def _invoice_page(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> TurnTools:
     turn.progress = ["核对发票页面权限"]
-    message = "助手不能登记、修改或删除开票记录，也不能维护结算公司。"
+    facts = {
+        "发票和结算公司维护": "由用户在发票页面手动办理。登记只记录已经开好的发票，不代开发票。",
+        "门店已归档": not scope.store.is_active,
+        "公司结算已启用": scope.store.company_settlement_enabled,
+    }
     if not scope.store.is_active or not scope.store.company_settlement_enabled:
-        finish(turn, "done", message + "当前门店未启用公司结算或已归档。")
-        return
+        return TurnTools(simple_context(scope, turn, facts), turn.question)
     _, store = await require_company_settlement_access(
         session, user_id=scope.user.id, store_id=scope.store.id
     )
     month = datetime.now(ZoneInfo(store.timezone)).strftime("%Y-%m")
     turn.sensitive = ["settlement"]
     turn.evidence = [{"kind": "settlement", "month": month, "label": "打开发票页面"}]
-    finish(turn, "done", message + "请在发票页面选择开票月份或结算公司后手动办理。")
+    facts["页面入口"] = "系统在回答下方提供发票页面入口"
+    return TurnTools(
+        simple_context(scope, turn, facts),
+        turn.question,
+        sensitive=set(turn.sensitive),
+        navigation=turn.evidence,
+    )
 
 
 async def _request_turn(
@@ -103,18 +111,14 @@ async def _begin(
         )
         session.add(turn)
         await session.flush()
-        if answer := calendar_answer(body.text, turn.created_at, scope.store.timezone):
+        if facts := calendar_facts(body.text, turn.created_at, scope.store.timezone):
             turn.progress = ["核对门店当地时间"]
-            finish(turn, "done", answer)
-            return None
+            return TurnTools(simple_context(scope, turn, facts), body.text)
         if invoice_maintenance(body.text):
-            await _invoice_page(session, scope, turn)
-            return None
+            return await _invoice_page(session, scope, turn)
         context = await build_context(session, scope, turn)
         if context.needs_click:
             turn.progress = ["核对待确认卡片"]
-            finish(turn, "done", "尚未提交。请核对上方卡片，点击卡片上的按钮完成确认。")
-            return None
         return TurnTools(context, body.text, sensitive=set(turn.sensitive))
 
 
@@ -186,6 +190,20 @@ def _store_read_results(turn: AssistantTurn, tools: TurnTools) -> None:
     turn.blocks = list(tools.blocks)
 
 
+async def _checkpoint(
+    session: AsyncSession, owner: Owner, body: SendMessage, tools: TurnTools
+) -> None:
+    # Stops can come from another process while the model writes its reply.
+    # Save completed reads, never an unfinished answer or unconfirmed proposal.
+    async with sqlite_short_write(session):
+        scope, turn = await _current(session, owner, body)
+        _check_context(scope, tools)
+        _store_read_results(turn, tools)
+        turn.answer = partial_answer(tools, "")
+        if turn.progress[-1] != "正在整理回答":
+            turn.progress = [*turn.progress, "正在整理回答"]
+
+
 async def _loop(
     session: AsyncSession,
     owner: Owner,
@@ -194,6 +212,7 @@ async def _loop(
     cancelled: asyncio.Event,
 ) -> str:
     messages = tools.context.messages
+    reconciled = False
     for _ in range(get_settings().assistant_max_rounds):
         scope, _turn = await _current(session, owner, body)
         _check_context(scope, tools)
@@ -201,10 +220,13 @@ async def _loop(
         await end_read_transaction(session)
         reply = await _ask(tools, cancelled)
         if not reply.calls:
-            if pair := tools.missing_comparison():
+            if not reconciled and (pair := tools.missing_comparison()):
                 scope, _turn = await _current(session, owner, body)
                 _check_context(scope, tools)
                 await tools.reconcile(session, scope, pair)
+                await _checkpoint(session, owner, body, tools)
+                reconciled = True
+                continue
             return final_answer(tools, reply.text)
         messages.append(
             {
@@ -225,18 +247,7 @@ async def _loop(
             scope, _turn = await _current(session, owner, body)
             _check_context(scope, tools)
             messages.append(await tools.invoke(session, scope, call))
-            # A stop can be served by another process. Persist only completed
-            # read results, never a card or a model's draft-in-progress.
-            async with sqlite_short_write(session):
-                scope, turn = await _current(session, owner, body)
-                _check_context(scope, tools)
-                _store_read_results(turn, tools)
-                turn.answer = partial_answer(tools, "")
-                # A poll may arrive while the provider is still formatting the same facts.
-                turn.brief_markdown = (
-                    None if tools.errors or tools.proposals else verified_brief(tools.results, "")
-                )
-                turn.progress = [*turn.progress, "正在整理回答"]
+            await _checkpoint(session, owner, body, tools)
     raise deepseek.ModelError("已达到本轮查询上限，请分开提问。")
 
 

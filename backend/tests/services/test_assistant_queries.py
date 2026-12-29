@@ -99,6 +99,11 @@ async def test_comparison_reconciles_income_and_requeries_without_changing_the_o
     assert data["current"]["unreported_dates"] == ["2024-11-12", "2024-11-13"]
     assert data["current"]["coverage"]["missing_record_days"] == 27
     assert data["delta"]["total_income"] == -900
+    assert data["income_comparison"] == {
+        "higher": {"start": "2024-10-01", "end": "2024-10-31", "total_income": 9000},
+        "lower": {"start": "2024-11-01", "end": "2024-11-30", "total_income": 8100},
+        "absolute_gap": 900,
+    }
     assert data["delta"]["daily_ledger_revenue"] == -200
     assert data["delta"]["confirmed_settlement_income"] == -700
     assert data["change_percent"]["total_income"] == -10
@@ -132,6 +137,16 @@ async def test_comparison_reconciles_income_and_requeries_without_changing_the_o
     shop.cache.clear()
     with pytest.raises(HTTPException, match="快照"):
         await shop.query("show_chart", snapshot_id=data["snapshot_id"], display="bar")
+
+
+async def test_equal_and_unknown_income_do_not_rank_either_period(shop):
+    shop.day("2024-01-01", 100)
+    args = {"start": "2024-02-01", "end": "2024-02-29", "compare": "last_month"}
+    unknown = (await shop.query(**args))["data"]
+    assert unknown["delta"]["total_income"] is None and "income_comparison" not in unknown
+    shop.day("2024-02-01", 100)
+    tied = (await shop.query(**args))["data"]
+    assert tied["delta"]["total_income"] == 0 and "income_comparison" not in tied
 
 
 async def test_daily_series_distinguish_real_zero_from_missing_and_unreported(shop):
@@ -193,6 +208,11 @@ async def test_calendar_uses_store_day_and_short_month_has_no_zero_baseline_perc
     assert data["previous"]["end"] == "2024-02-29"
     assert data["previous"]["total_income"] == 0
     assert data["delta"]["total_income"] == 80
+    assert data["income_comparison"] == {
+        "higher": {"start": "2024-03-01", "end": "2024-03-31", "total_income": 80},
+        "lower": {"start": "2024-02-01", "end": "2024-02-29", "total_income": 0},
+        "absolute_gap": 80,
+    }
     assert data["change_percent"]["total_income"] is None
     assert "上月较短" in "".join(data["notes"])
     yesterday = await shop.query("query_ledger", period="yesterday")

@@ -84,7 +84,7 @@ async def test_implicit_page_dates_apply_only_to_queries_and_explicit_dates_win(
     await site.save("2025-04-01", 723)
     window = dict(start="2025-03-01", end="2025-03-31")
     await site.send("这段时间怎么样？", ("query_analytics", {}), "三月", **window)
-    current = json.loads(site.model.sent[-1][0][-1]["content"])["current"]
+    current = site.model.last_tool_result()["current"]
     assert current["start"] == window["start"] and current["end"] == window["end"]
     assert current["total_income"] == 188
     await site.send(
@@ -93,7 +93,7 @@ async def test_implicit_page_dates_apply_only_to_queries_and_explicit_dates_win(
         "四月",
         **window,
     )
-    ledger = json.loads(site.model.sent[-1][0][-1]["content"])
+    ledger = site.model.last_tool_result()
     assert ledger["daily_ledger_revenue"] == 723
     draft = await site.send(
         "改一下", ("prepare_ledger_save", {"daily_revenue": 100}), "哪天？", **window
@@ -110,7 +110,7 @@ async def test_redaction_keeps_tool_and_history_json_well_formed(site):
     await site.send("看看今天的经营情况", ("query_analytics", {}), "好")
     messages = site.model.sent[-1][0]
     context = json.loads(messages[1]["content"].split("\n", 1)[1])
-    tool = json.loads(messages[-1]["content"])
+    tool = site.model.last_tool_result()
     assert context["门店"] == tool["store"] == "店名[已遮蔽]"
     assert "example-private" not in str(messages)
 
@@ -295,6 +295,6 @@ async def test_archived_store_allows_history_without_write_tools(site):
     await site.send("可以写入吗", "该门店已归档")
     names = [tool["function"]["name"] for tool in site.model.sent[-1][1]]
     assert "query_ledger" in names and "query_settlements" not in names
-    help_text = (await site.send("你能做什么", "帮你确认到账。"))["text"]
-    assert "**查账**" in help_text and "**记账**" not in help_text and "到账" not in help_text
+    help_text = "这家店已归档，还可以**查账**。"
+    assert (await site.send("你能做什么", help_text))["text"] == help_text
     assert not any(name.startswith("prepare_") for name in names)
