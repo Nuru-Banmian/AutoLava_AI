@@ -122,6 +122,7 @@ class AssistantMessage(BaseModel):
     request_id: str
     role: Literal["user", "assistant"]
     text: str
+    brief_markdown: str | None = None
     created_at: datetime
     evidence: list[AssistantEvidence]
     blocks: list[AssistantBlock]

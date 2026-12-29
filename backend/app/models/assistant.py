@@ -39,6 +39,7 @@ class AssistantTurn(Base):
     question: Mapped[str] = mapped_column(Text)
     date_range: Mapped[dict | None] = mapped_column(JSON)
     answer: Mapped[str] = mapped_column(Text, default="")
+    brief_markdown: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="running")
     progress: Mapped[list] = mapped_column(JSON, default=list)
     evidence: Mapped[list] = mapped_column(JSON, default=list)

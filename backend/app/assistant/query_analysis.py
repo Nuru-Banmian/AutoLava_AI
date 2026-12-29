@@ -125,6 +125,14 @@ async def _period(
         "coverage": coverage,
         "unreported_dates": unreported[:8],
     }
+    # Locate small gaps in this exact snapshot. No second query or inference from today's data.
+    if 0 < coverage["missing_record_days"] <= 3:
+        recorded = {row["date"] for row in raw["daily"]}
+        data["missing_dates"] = [
+            day
+            for i in range((end - start).days + 1)
+            if (day := (start + i * ONE_DAY).isoformat()) not in recorded
+        ]
     if len(unreported) > 8:
         data["unreported_note"] = (
             f"未统计共 {len(unreported)} 天，只列出前 8 天。"
@@ -140,6 +148,11 @@ async def _period(
     # Analytics deliberately exposes no record identity or individual wash counts.
     # Fetch only the additional columns for links and any requested wash coverage.
     evidence.append(analysis_link(start, end))
+    if args.group_by == "summary":
+        evidence.extend(
+            ledger_link(date.fromisoformat(day), "未录入", None)
+            for day in data.get("missing_dates", [])
+        )
     dates = {day: "未统计" for day in data["unreported_dates"]}
     if args.group_by == "day":
         dates.update({row["date"]: row["status"] for row in data["rows"]})

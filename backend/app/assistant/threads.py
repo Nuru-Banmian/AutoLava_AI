@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy import delete, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assistant.briefs import legacy_brief
 from app.core.config import get_settings
 from app.core.database import sqlite_short_write
 from app.models.assistant import (
@@ -96,6 +97,7 @@ def restricted_turn(turn: AssistantTurn, hidden: set[str]) -> bool:
 def finish(turn: AssistantTurn, status: str, answer: str) -> None:
     turn.status = status
     turn.answer = answer
+    turn.brief_markdown = None
     turn.finished_at = utc_now()
 
 
@@ -198,6 +200,11 @@ def _card_view(card: ActionCard, store: Store) -> AssistantCard | None:
 
 def _messages(turn: AssistantTurn, cards: list[ActionCard], store: Store) -> list[AssistantMessage]:
     restricted = restricted_turn(turn, disabled(store))
+    brief = None
+    if not restricted and not cards and turn.status in ("running", "done"):
+        brief = turn.brief_markdown
+        if not brief and turn.status == "done" and turn.evidence:
+            brief = legacy_brief(turn.answer, turn.question)
     visible_cards = [item for card in cards if (item := _card_view(card, store)) is not None]
     return [
         AssistantMessage(
@@ -219,6 +226,7 @@ def _messages(turn: AssistantTurn, cards: list[ActionCard], store: Store) -> lis
             role="assistant",
             created_at=_utc(turn.finished_at or turn.created_at),
             text="门店设置已变化，相关历史内容已隐藏。" if restricted else turn.answer,
+            brief_markdown=brief,
             status=turn.status,
             progress=[] if restricted else turn.progress,
             evidence=[] if restricted else turn.evidence,

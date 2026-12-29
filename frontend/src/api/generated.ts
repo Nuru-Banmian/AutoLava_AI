@@ -1126,6 +1126,8 @@ export interface components {
         AssistantMessage: {
             /** Blocks */
             blocks: components["schemas"]["AssistantBlock"][];
+            /** Brief Markdown */
+            brief_markdown?: string | null;
             /** Cards */
             cards: components["schemas"]["AssistantCard"][];
             /**

@@ -1,8 +1,10 @@
 """Keep business claims tied to server-side evidence and explicit receipts."""
 
 import re
+from html import unescape
 from unicodedata import normalize
 
+from app.assistant.briefs import verified_brief
 from app.assistant.memory import redact
 from app.assistant.tools import TurnTools
 
@@ -58,16 +60,45 @@ def _advice(tools: TurnTools, analysis: str) -> str:
     return next(iter(checks.values()))
 
 
-def _chat(question: str, answer: str) -> str:
-    normalized = normalize("NFKC", answer)
-    compact = re.sub(r"[\s*_~\x60\u200b-\u200f\ufeff]", "", normalized)
-    if (
+def _capabilities(tools: TurnTools) -> str:
+    names = {t["function"]["name"] for t in tools.context.tools}
+    lines = [
+        "- **查账**，查当前门店的收入和漏记日期。",
+        "- **分析**，比较两段时间的收入，查看图表和原始记录。",
+    ]
+    if "prepare_ledger_save" in names:
+        lines.append("- **记账**，准备补记、修改或单笔删除的草稿。")
+    if "query_settlements" in names:
+        lines.append("- **核对发票**，查询待到账款项，准备确认或撤销到账。")
+    if "prepare_ledger_save" in names:
+        lines.append("\n每笔变更都要你点确认，删除需要二次确认。")
+    return "\n".join(lines)
+
+
+def _chat(tools: TurnTools, answer: str) -> str:
+    normalized = normalize("NFKC", unescape(answer))
+    # Markdown can join text separated by tags, link syntax and formatting markers.
+    # An ordered list marker is not a store figure.
+    visible = re.sub(r"(?m)^ {0,3}\d{1,9}[.)][ \t]+", "", normalized)
+    visible = re.sub(r"<[^>\n]*>|\]\([^()\n]*\)", "", visible)
+    compact = re.sub(r"[\s*_~\x60\[\]\\\u200b-\u200f\ufeff]", "", visible)
+    unsafe = (
         _FALSE_RECEIPT.search(normalized)
         or _FALSE_RECEIPT.search(compact)
+        or _UNTRUSTED_URL.search(normalized)
         or _UNTRUSTED_URL.search(compact)
+    )
+    unverified = _BUSINESS.search(tools.question + compact) and _FACT.search(compact)
+    # A description like '可以帮你记账' may trip the receipt guard. Keep that guard
+    # intact and describe only the actions authorized for this store instead.
+    if (unsafe or unverified) and re.search(
+        r"(?:你|助手)(?:现在|都|具体)*(?:可以|能)(?:帮我)?做(?:什么|啥|哪些)|有哪些功能",
+        tools.question,
     ):
+        return _capabilities(tools)
+    if unsafe:
         return "本轮没有提交任何操作。请通过页面核对记录。"
-    if _BUSINESS.search(question + compact) and _FACT.search(compact):
+    if unverified:
         return "本轮还没有取得可核对的门店数据，请明确需要查询的日期和指标。"
     return answer
 
@@ -110,9 +141,11 @@ def final_answer(tools: TurnTools, answer: str) -> str:
             parts.append("请核对记忆建议。只有点击确认后，我才会在今后使用它。")
         answer = "\n\n".join(parts)
     elif summary:
+        if not tools.errors:
+            tools.brief_markdown = verified_brief(tools.results, answer)
         answer = "\n\n".join(filter(None, (summary, _advice(tools, answer))))
     else:
-        answer = _chat(tools.question, answer)
+        answer = _chat(tools, answer)
     if tools.errors:
         answer += "\n\n核对提示\n" + "\n".join(dict.fromkeys(tools.errors))
     return answer

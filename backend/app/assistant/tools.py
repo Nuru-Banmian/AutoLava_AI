@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.actions import merge_ledger_arguments, prepare_action
+from app.assistant.briefs import reply_lines
 from app.assistant.comparisons import comparison_reference, split_comparison, summary_reads
 from app.assistant.context import RuntimeContext, json_text, model_json
 from app.assistant.deepseek import ModelError, ToolCall
@@ -71,6 +72,7 @@ class TurnTools:
     sensitive: set[str] = field(default_factory=set)
     reads: list[dict] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    brief_markdown: str | None = None
     steps: int = 0
     used: int = 0
 
@@ -162,6 +164,9 @@ class TurnTools:
             arguments = {**arguments, **self.context.page_range}
         outcome = await run_query(session, scope.store, scope.user, name, arguments, self.cache)
         data = outcome["data"]
+        if lines := reply_lines(data, self.question):
+            data = {**data, "reply_lines": lines}
+            outcome = {**outcome, "data": data}
         size = len(json_text(data))
         if size > MAX_RESULT or self.used + size > MAX_DATA:
             raise HTTPException(422, "结果较多，请缩短查询时间或减少字段。本次明细未读完。")

@@ -14,6 +14,8 @@ async def complete(messages, tools, *, invoice_amount=300):
         response = json.loads(messages[-1]["content"])
         if "error" in response:
             return Reply(text=response["error"])
+        if response.get("reply_lines") and response.get("current", {}).get("start") == "2025-12-28":
+            return Reply(text="\n\n".join(response["reply_lines"]))
         if "delta" in response and response["current"]["start"] == "2025-11-01":
             delta = response["delta"]["total_income"]
             direction = "少了" if delta < 0 else "多了"
@@ -24,7 +26,11 @@ async def complete(messages, tools, *, invoice_amount=300):
     if question == "等一下":
         await asyncio.sleep(20)
         return Reply(text="超时后不应出现")
-    if question in ("比较这两个月", "现在差多少", "比较 2025 年 11 月和 10 月"):
+    if question == "12 月 28 至 29 日收入多少":
+        name, args = "query_analytics", {"start": "2025-12-28", "end": "2025-12-29"}
+    elif question == "给我整理桌面的建议":
+        return Reply(text="先**清空桌面**。\n\n- 文件归档\n- 工具归位")
+    elif question in ("比较这两个月", "现在差多少", "比较 2025 年 11 月和 10 月"):
         args = {
             "start": "2025-11-01",
             "end": "2025-11-30",

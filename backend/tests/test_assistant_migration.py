@@ -31,8 +31,7 @@ def test_assistant_upgrade_preserves_stores_and_reset_retains_audit_and_memory(t
             INSERT INTO store_members (user_id, store_id) VALUES (1, 1);
         """)
         before = db.execute("SELECT * FROM stores").fetchall()
-    migrate("upgrade", "head")
-    migrate("upgrade", "head")
+    migrate("upgrade", "0035_store_assistant")
     with closing(sqlite3.connect(path)) as db:
         assert db.execute("SELECT * FROM stores").fetchall() == before
         db.executescript("""
@@ -47,12 +46,19 @@ def test_assistant_upgrade_preserves_stores_and_reset_retains_audit_and_memory(t
             INSERT INTO assistant_operations
                 VALUES ('receipt',1,'ledger_save','ledger:2026-11-12',CURRENT_TIMESTAMP);
         """)
+    migrate("upgrade", "head")
+    migrate("upgrade", "head")
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        assert db.execute("SELECT question, brief_markdown FROM assistant_turns").fetchall() == [
+            ("question", None)
+        ]
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("INSERT INTO assistant_threads VALUES (2,1,1,'other',1)")
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("""INSERT INTO assistant_turns
                 VALUES (2,1,'r2','another',NULL,'','running','[]','[]','[]','[]',
-                        CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP)""")
+                        CURRENT_TIMESTAMP,NULL,CURRENT_TIMESTAMP,NULL)""")
         db.execute("DELETE FROM assistant_turns")
         assert db.execute("SELECT * FROM assistant_cards").fetchall() == []
         assert db.execute("SELECT id FROM assistant_memories").fetchall() == [("m",)]

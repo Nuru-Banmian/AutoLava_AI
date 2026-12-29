@@ -275,6 +275,9 @@ async def test_no_tool_can_self_report_business_figures_or_a_receipt(site):
     for claim in (
         "已到账 €300",
         "**已 到 账** 三百欧",
+        "已<span>保</span>存",
+        "已&#20445;存",
+        "已[到账](/local)",
         "本次收款已结清",
         "Fleet 收入 300",
         "已撤销到账确认",
@@ -292,4 +295,6 @@ async def test_archived_store_allows_history_without_write_tools(site):
     await site.send("可以写入吗", "该门店已归档")
     names = [tool["function"]["name"] for tool in site.model.sent[-1][1]]
     assert "query_ledger" in names and "query_settlements" not in names
+    help_text = (await site.send("你能做什么", "帮你确认到账。"))["text"]
+    assert "**查账**" in help_text and "**记账**" not in help_text and "到账" not in help_text
     assert not any(name.startswith("prepare_") for name in names)

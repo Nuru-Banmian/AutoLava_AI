@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import deepseek
 from app.assistant.answers import final_answer, partial_answer
+from app.assistant.briefs import verified_brief
 from app.assistant.calendar import calendar_answer
 from app.assistant.cards import create_card
 from app.assistant.context import build_context, configuration
@@ -231,6 +232,10 @@ async def _loop(
                 _check_context(scope, tools)
                 _store_read_results(turn, tools)
                 turn.answer = partial_answer(tools, "")
+                # A poll may arrive while the provider is still formatting the same facts.
+                turn.brief_markdown = (
+                    None if tools.errors or tools.proposals else verified_brief(tools.results, "")
+                )
                 turn.progress = [*turn.progress, "正在整理回答"]
     raise deepseek.ModelError("已达到本轮查询上限，请分开提问。")
 
@@ -254,6 +259,7 @@ async def _finish(
         finish(turn, status, answer)
         _store_read_results(turn, tools)
         if status == "done":
+            turn.brief_markdown = tools.brief_markdown
             for position, draft in enumerate(tools.proposals.values()):
                 session.add(create_card(turn.id, position, draft))
 
