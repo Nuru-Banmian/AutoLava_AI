@@ -15,9 +15,7 @@ def fake_settings(monkeypatch):
 
 
 def stream(*deltas, reason="tool_calls", end=True):
-    chunks = [
-        {"choices": [{"delta": delta, "finish_reason": None}]} for delta in deltas
-    ]
+    chunks = [{"choices": [{"delta": delta, "finish_reason": None}]} for delta in deltas]
     chunks.append({"choices": [{"delta": {}, "finish_reason": reason}]})
     body = "".join("data: " + json.dumps(chunk) + "\n\n" for chunk in chunks)
     return httpx.Response(200, text=": keep-alive\n\n" + body + ("data: [DONE]\n\n" if end else ""))
@@ -31,19 +29,32 @@ async def test_parallel_streamed_arguments_are_joined_only_after_finish():
         assert (await complete([], [])).text == "OK"
         route.return_value = stream(
             {"role": "assistant", "content": "", "reasoning_content": "private"},
-            {"tool_calls": [
-                {"index": 0, "id": "one", "function": {"name": "calculate", "arguments": '{"ex'}},
-                {"index": 1, "id": "two", "function": {"name": "query_rules", "arguments": "{"}},
-            ]},
-            {"tool_calls": [
-                {"index": 1, "function": {"arguments": "}"}},
-                {"index": 0, "function": {"arguments": 'pression":"2+3"}'}},
-            ]},
+            {
+                "tool_calls": [
+                    {
+                        "index": 0,
+                        "id": "one",
+                        "function": {"name": "calculate", "arguments": '{"ex'},
+                    },
+                    {
+                        "index": 1,
+                        "id": "two",
+                        "function": {"name": "query_rules", "arguments": "{"},
+                    },
+                ]
+            },
+            {
+                "tool_calls": [
+                    {"index": 1, "function": {"arguments": "}"}},
+                    {"index": 0, "function": {"arguments": 'pression":"2+3"}'}},
+                ]
+            },
         )
         reply = await complete([{"role": "user", "content": "算一下"}], [{"type": "function"}])
         assert reply.text == ""
         assert [(c.id, c.name, c.arguments) for c in reply.calls] == [
-            ("one", "calculate", '{"expression":"2+3"}'), ("two", "query_rules", "{}"),
+            ("one", "calculate", '{"expression":"2+3"}'),
+            ("two", "query_rules", "{}"),
         ]
         request = route.calls.last.request
         assert request.headers["Authorization"] == "Bearer fixture-key"
@@ -71,7 +82,8 @@ async def test_broken_stream_cannot_become_actionable(reason, end):
     with respx.mock() as mock:
         mock.post(COMPLETIONS_URL).return_value = stream(
             {"tool_calls": [{"id": "id", "function": {"name": "prepare", "arguments": "{}"}}]},
-            reason=reason, end=end,
+            reason=reason,
+            end=end,
         )
         with pytest.raises(ModelError):
             await complete([], [])

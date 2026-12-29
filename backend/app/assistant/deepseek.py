@@ -25,7 +25,8 @@ class ToolCall:
 
     def wire(self) -> dict:
         return {
-            "id": self.id, "type": "function",
+            "id": self.id,
+            "type": "function",
             "function": {"name": self.name, "arguments": self.arguments},
         }
 
@@ -59,8 +60,9 @@ class Reply:
         if reason == "content_filter":
             raise ModelError("模型未能回答这项请求，请调整提问。")
         if reason == "tool_calls" and self.calls:
-            if (all(c.id and c.name for c in self.calls)
-                    and len({c.id for c in self.calls}) == len(self.calls)):
+            if all(c.id and c.name for c in self.calls) and len({c.id for c in self.calls}) == len(
+                self.calls
+            ):
                 return
         if reason == "stop" and not self.calls and self.text.strip():
             return
@@ -124,12 +126,15 @@ async def complete(messages: list[dict], tools: list[dict]) -> Reply:
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(45, connect=10)) as client:
             async with client.stream(
-                "POST", COMPLETIONS_URL, headers={"Authorization": "Bearer " + token}, json=body,
+                "POST",
+                COMPLETIONS_URL,
+                headers={"Authorization": "Bearer " + token},
+                json=body,
             ) as response:
                 if response.status_code != 200:
-                    raise ModelError(_ERRORS.get(
-                        response.status_code, "DeepSeek 暂时无法提供回答，请稍后重试。"
-                    ))
+                    raise ModelError(
+                        _ERRORS.get(response.status_code, "DeepSeek 暂时无法提供回答，请稍后重试。")
+                    )
                 return await _read_response(response)
     except httpx.TimeoutException:
         raise ModelError("等待 DeepSeek 响应超时，请重试。") from None

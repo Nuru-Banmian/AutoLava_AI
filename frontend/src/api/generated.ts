@@ -318,6 +318,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/assistant/{store_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Assistant History */
+        get: operations["assistant_history_api_assistant__store_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/{store_id}/cards/{card_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Assistant Card */
+        post: operations["decide_assistant_card_api_assistant__store_id__cards__card_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/{store_id}/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Assistant History */
+        post: operations["clear_assistant_history_api_assistant__store_id__clear_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/{store_id}/memories/{memory_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Remove Assistant Memory */
+        post: operations["remove_assistant_memory_api_assistant__store_id__memories__memory_id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/{store_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Assistant Message */
+        post: operations["send_assistant_message_api_assistant__store_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assistant/{store_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Assistant Message */
+        post: operations["stop_assistant_message_api_assistant__store_id__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -901,6 +1003,180 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** AssistantBlock */
+        AssistantBlock: {
+            /** Columns */
+            columns: string[];
+            /** Note */
+            note?: string | null;
+            /** Rows */
+            rows: (string | number | null)[][];
+            /** Statuses */
+            statuses?: (string | null)[] | null;
+            /** Title */
+            title: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "line" | "bar" | "table";
+            /** Unit */
+            unit?: string | null;
+        };
+        /** AssistantCard */
+        AssistantCard: {
+            /** Confirm Label */
+            confirm_label: string;
+            /** Evidence */
+            evidence?: components["schemas"]["AssistantEvidence"][];
+            /** Fields */
+            fields: components["schemas"]["AssistantField"][];
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ledger_save" | "ledger_delete" | "settlement_confirm" | "settlement_revoke" | "memory";
+            /** Lines */
+            lines: components["schemas"]["AssistantLine"][];
+            /** Processed At */
+            processed_at?: string | null;
+            /**
+             * Requires Review
+             * @default false
+             */
+            requires_review: boolean;
+            /** Result */
+            result?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "incomplete" | "pending" | "delete_review" | "done" | "skipped" | "stale" | "expired";
+            /** Subtitle */
+            subtitle: string;
+            /** Title */
+            title: string;
+            /** Version */
+            version: number;
+            /** Warning */
+            warning?: string | null;
+        };
+        /** AssistantEvidence */
+        AssistantEvidence: {
+            /** Date */
+            date?: string | null;
+            /** End */
+            end?: string | null;
+            /** Identity */
+            identity?: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "ledger" | "analysis" | "settlement";
+            /** Label */
+            label: string;
+            /** Month */
+            month?: string | null;
+            /** Record Id */
+            record_id?: number | null;
+            /** Start */
+            start?: string | null;
+        };
+        /** AssistantField */
+        AssistantField: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Options */
+            options?: components["schemas"]["AssistantOption"][] | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "text" | "amount" | "count" | "select" | "date";
+            /** Value */
+            value: string;
+        };
+        /** AssistantLine */
+        AssistantLine: {
+            /** After */
+            after: string;
+            /** Before */
+            before?: string | null;
+            /** Label */
+            label: string;
+        };
+        /** AssistantMemoryView */
+        AssistantMemoryView: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+        };
+        /** AssistantMessage */
+        AssistantMessage: {
+            /** Blocks */
+            blocks: components["schemas"]["AssistantBlock"][];
+            /** Cards */
+            cards: components["schemas"]["AssistantCard"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Evidence */
+            evidence: components["schemas"]["AssistantEvidence"][];
+            /** Id */
+            id: string;
+            /** Progress */
+            progress: string[];
+            range?: components["schemas"]["DateWindow"] | null;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "done" | "stopped" | "error";
+            /** Text */
+            text: string;
+        };
+        /** AssistantOption */
+        AssistantOption: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /** AssistantThreadView */
+        AssistantThreadView: {
+            /** Active Request */
+            active_request: string | null;
+            /** Available */
+            available: boolean;
+            /** Epoch */
+            epoch: string;
+            /** Has More */
+            has_more: boolean;
+            /** Memories */
+            memories: components["schemas"]["AssistantMemoryView"][];
+            /** Messages */
+            messages: components["schemas"]["AssistantMessage"][];
+        };
         /** AuthenticatedUserResponse */
         AuthenticatedUserResponse: {
             /** Id */
@@ -935,6 +1211,22 @@ export interface components {
              * @enum {string}
              */
             timestamp_status: "utc" | "legacy_unknown";
+        };
+        /** CardCommand */
+        CardCommand: {
+            /**
+             * Command
+             * @enum {string}
+             */
+            command: "edit" | "refresh" | "skip" | "review_delete" | "confirm";
+            /** Epoch */
+            epoch: string;
+            /** Fields */
+            fields?: {
+                [key: string]: string;
+            };
+            /** Version */
+            version: number;
         };
         /** CategoryCreate */
         CategoryCreate: {
@@ -1129,6 +1421,24 @@ export interface components {
             sum_daily_revenue: number;
             /** Total */
             total: number;
+        };
+        /** DateWindow */
+        DateWindow: {
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
+        /** EpochBody */
+        EpochBody: {
+            /** Epoch */
+            epoch: string;
         };
         /** GeocodeCandidateResponse */
         GeocodeCandidateResponse: {
@@ -1548,6 +1858,16 @@ export interface components {
              */
             timestamp_status: "utc" | "legacy_unknown";
         };
+        /** SendMessage */
+        SendMessage: {
+            /** Epoch */
+            epoch: string;
+            range?: components["schemas"]["DateWindow"] | null;
+            /** Request Id */
+            request_id: string;
+            /** Text */
+            text: string;
+        };
         /** SettlementComposition */
         SettlementComposition: {
             /** Amount */
@@ -1606,6 +1926,8 @@ export interface components {
             created_at: string;
             /** Id */
             id: number;
+            /** Identity */
+            identity?: string | null;
             /** Opening Month */
             opening_month: string;
             /** Revision */
@@ -1703,6 +2025,13 @@ export interface components {
         TimezoneResponse: {
             /** Timezone */
             timezone: string;
+        };
+        /** TurnKey */
+        TurnKey: {
+            /** Epoch */
+            epoch: string;
+            /** Request Id */
+            request_id: string;
         };
         /** UnclassifiedComposition */
         UnclassifiedComposition: {
@@ -2683,6 +3012,229 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminStoreResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assistant_history_api_assistant__store_id__get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                before?: string | null;
+            };
+            header?: never;
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantThreadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_assistant_card_api_assistant__store_id__cards__card_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                card_id: string;
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CardCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantThreadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_assistant_history_api_assistant__store_id__clear_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpochBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantThreadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_assistant_memory_api_assistant__store_id__memories__memory_id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                memory_id: string;
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EpochBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantThreadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_assistant_message_api_assistant__store_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendMessage"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantThreadView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_assistant_message_api_assistant__store_id__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: number;
+            };
+            cookie?: {
+                access_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurnKey"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantThreadView"];
                 };
             };
             /** @description Validation Error */

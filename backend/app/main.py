@@ -103,6 +103,7 @@ def create_app(
     app.state.dashboard_refresh_limiter = RefreshLimiter()
     app.state.background_refresh_scheduler = scheduler
     app.state.pending_weather_refresh = pending_weather
+    app.state.assistant_runs = {}
     if maintenance_scheduler is not None:
         # Retention is chained after every backup attempt, so both names expose
         # the same single 03:00 lifecycle owner.
