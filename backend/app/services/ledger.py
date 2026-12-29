@@ -114,6 +114,13 @@ class LedgerService:
         return list(records)
 
     async def form_config(self, *, store: Store, record_date: date) -> dict[str, Any]:
+        _, config = await self.form_state(store=store, record_date=record_date)
+        return config
+
+    async def form_state(
+        self, *, store: Store, record_date: date
+    ) -> tuple[StoreDailyRecord | None, dict[str, Any]]:
+        """Read the record and derive its form from the same historical snapshots."""
         record = await self._find_record(store_id=store.id, record_date=record_date)
         if record is not None:
             items = [
@@ -138,7 +145,7 @@ class LedgerService:
                 for category in await self._active_categories(store_id=store.id)
                 if category.id not in recorded_ids
             )
-            return {
+            return record, {
                 "store_id": store.id,
                 "config_revision": store.income_config_revision,
                 "identity": record.identity,
@@ -156,9 +163,10 @@ class LedgerService:
                     IncomeCategory.archived_at.is_(None),
                 )
                 .order_by(IncomeCategory.sort_order, IncomeCategory.id)
+                .execution_options(populate_existing=True)
             )
         )
-        return {
+        return record, {
             "store_id": store.id,
             "config_revision": store.income_config_revision,
             "identity": None,
@@ -380,6 +388,24 @@ class LedgerService:
         )
         return created, record.id, record.date
 
+    async def upsert_in_transaction(
+        self,
+        *,
+        store_id: int,
+        record_date: date,
+        payload: dict[str, Any],
+        actor_id: int,
+    ) -> tuple[bool, int, date]:
+        """Apply the ledger change inside the caller's sqlite_short_write."""
+        _, fresh_store = await require_fresh_store_access(
+            self.session, user_id=actor_id, store_id=store_id, capability="ledger.edit"
+        )
+        if record_date > self._local_today(fresh_store):
+            raise HTTPException(422, "Future ledger dates are not allowed")
+        return await self._upsert_locked(
+            store=fresh_store, record_date=record_date, payload=payload, actor_id=actor_id
+        )
+
     async def upsert(
         self,
         *,
@@ -389,16 +415,8 @@ class LedgerService:
         actor_id: int,
     ) -> LedgerWriteResult:
         async with sqlite_short_write(self.session, begin_immediate=True):
-            _, fresh_store = await require_fresh_store_access(
-                self.session,
-                user_id=actor_id,
+            created, record_id, canonical_date = await self.upsert_in_transaction(
                 store_id=store_id,
-                capability="ledger.edit",
-            )
-            if record_date > self._local_today(fresh_store):
-                raise HTTPException(422, "Future ledger dates are not allowed")
-            created, record_id, canonical_date = await self._upsert_locked(
-                store=fresh_store,
                 record_date=record_date,
                 payload=payload,
                 actor_id=actor_id,
@@ -429,23 +447,36 @@ class LedgerService:
         expected_revision: int,
     ) -> LedgerChanged:
         async with sqlite_short_write(self.session, begin_immediate=True):
-            await require_fresh_store_access(
-                self.session,
-                user_id=actor_id,
+            return await self.delete_in_transaction(
                 store_id=store_id,
-                capability="ledger.delete",
-            )
-            record = await self._find_record(
-                store_id=store_id, record_date=record_date
-            )
-            self._check_expected(record, expected_identity, expected_revision)
-            assert record is not None
-            event = LedgerChanged(
-                store_id=store_id,
-                record_id=record.id,
-                record_date=record.date,
-                operation="deleted",
+                record_date=record_date,
                 actor_id=actor_id,
+                expected_identity=expected_identity,
+                expected_revision=expected_revision,
             )
-            await self.session.delete(record)
-            return event
+
+    async def delete_in_transaction(
+        self,
+        *,
+        store_id: int,
+        record_date: date,
+        actor_id: int,
+        expected_identity: str,
+        expected_revision: int,
+    ) -> LedgerChanged:
+        """Delete only the reviewed revision inside the caller's sqlite_short_write."""
+        await require_fresh_store_access(
+            self.session, user_id=actor_id, store_id=store_id, capability="ledger.delete"
+        )
+        record = await self._find_record(store_id=store_id, record_date=record_date)
+        self._check_expected(record, expected_identity, expected_revision)
+        assert record is not None
+        event = LedgerChanged(
+            store_id=store_id,
+            record_id=record.id,
+            record_date=record.date,
+            operation="deleted",
+            actor_id=actor_id,
+        )
+        await self.session.delete(record)
+        return event
