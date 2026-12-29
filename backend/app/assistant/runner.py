@@ -2,7 +2,8 @@
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from app.assistant.answers import final_answer, partial_answer
 from app.assistant.cards import create_card
 from app.assistant.context import build_context, configuration
 from app.assistant.memory import contains_secret
+from app.assistant.settlement_match import invoice_maintenance
 from app.assistant.threads import (
     Owner,
     Scope,
@@ -27,14 +29,41 @@ from app.core.config import get_settings
 from app.core.database import end_read_transaction, sqlite_short_write
 from app.models.assistant import AssistantTurn
 from app.schemas.assistant import SendMessage, TurnKey
+from app.services.access import require_company_settlement_access
 from app.services.sessions import utc_now
 
 logger = logging.getLogger(__name__)
 ActiveRuns = dict[str, tuple[str, asyncio.Event]]
+_STOPPED = "已停止本次回答。后续核对和答复未完成，本轮没有发布草稿或提交操作。"
 
 
 class NoLongerActive(Exception):
     pass
+
+
+async def _invoice_page(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> None:
+    turn.progress = ["核对发票页面权限"]
+    message = "助手不能登记、修改或删除开票记录，也不能维护结算公司。"
+    if not scope.store.is_active or not scope.store.company_settlement_enabled:
+        finish(turn, "done", message + "当前门店未启用公司结算或已归档。")
+        return
+    _, store = await require_company_settlement_access(
+        session, user_id=scope.user.id, store_id=scope.store.id
+    )
+    month = datetime.now(ZoneInfo(store.timezone)).strftime("%Y-%m")
+    turn.sensitive = ["settlement"]
+    turn.evidence = [{"kind": "settlement", "month": month, "label": "打开发票页面"}]
+    finish(turn, "done", message + "请在发票页面选择开票月份或结算公司后手动办理。")
+
+
+async def _request_turn(
+    session: AsyncSession, thread_id: int, request_id: str
+) -> AssistantTurn | None:
+    return await session.scalar(
+        select(AssistantTurn)
+        .where(AssistantTurn.thread_id == thread_id, AssistantTurn.request_id == request_id)
+        .execution_options(populate_existing=True)
+    )
 
 
 async def _begin(
@@ -46,20 +75,20 @@ async def _begin(
         scope = await scope_for(session, owner, body.epoch)
         thread_id = scope.thread.id
         await expire_interrupted(session, thread_id)
-        existing = await session.scalar(
-            select(AssistantTurn).where(
-                AssistantTurn.thread_id == thread_id, AssistantTurn.request_id == body.request_id
-            )
-        )
+        existing = await _request_turn(session, thread_id, body.request_id)
         date_range = body.range.model_dump(mode="json") if body.range else None
+        if contains_secret(body.text):
+            raise HTTPException(422, "请移除密码或密钥后再发送。")
         if existing:
+            if existing.status == "stopped" and not existing.question:
+                existing.question = body.text
+                existing.date_range = date_range
+                return None
             if existing.question != body.text or existing.date_range != date_range:
                 raise HTTPException(409, "请求编号与原问题不一致，请重新发送。")
             return None
         if not configured():
             raise HTTPException(503, "AI 助手尚未配置 DeepSeek，请联系管理员。")
-        if contains_secret(body.text):
-            raise HTTPException(422, "请移除密码或密钥后再发送。")
         if await active_turn(session, thread_id):
             raise HTTPException(409, "另一条提问正在处理，请稍候再发送。")
         turn = AssistantTurn(
@@ -72,6 +101,9 @@ async def _begin(
         )
         session.add(turn)
         await session.flush()
+        if invoice_maintenance(body.text):
+            await _invoice_page(session, scope, turn)
+            return None
         context = await build_context(session, scope, turn)
         return TurnTools(context, body.text, sensitive=set(turn.sensitive))
 
@@ -99,9 +131,22 @@ def _check_context(scope: Scope, tools: TurnTools) -> None:
 async def stop(session: AsyncSession, owner: Owner, body: TurnKey, runs: ActiveRuns) -> None:
     async with sqlite_short_write(session):
         scope = await scope_for(session, owner, body.epoch)
-        turn = await active_turn(session, scope.thread.id)
-        if turn and turn.request_id == body.request_id:
-            finish(turn, "stopped", "已停止本次回答，本轮没有提交操作。")
+        turn = await _request_turn(session, scope.thread.id, body.request_id)
+        if turn is None:
+            # A fast stop can arrive before the message on a separate connection.
+            # Reserve that exact request id without creating a visible empty message.
+            turn = AssistantTurn(
+                thread_id=scope.thread.id,
+                request_id=body.request_id,
+                question="",
+                progress=["在接收提问前停止"],
+                expires_at=utc_now(),
+            )
+            finish(turn, "stopped", _STOPPED)
+            session.add(turn)
+        elif turn.status == "running":
+            finish(turn, "stopped", "\n\n".join(filter(None, (turn.answer, _STOPPED))))
+            turn.progress = [*turn.progress, "已停止，剩余步骤未完成"]
     current = runs.get(body.epoch)
     if current and current[0] == body.request_id:
         current[1].set()
@@ -122,6 +167,13 @@ async def _ask(tools: TurnTools, cancelled: asyncio.Event) -> deepseek.Reply:
             if not task.done():
                 task.cancel()
         await asyncio.gather(model, stopped, return_exceptions=True)
+
+
+def _store_read_results(turn: AssistantTurn, tools: TurnTools) -> None:
+    # Copy lists because the model loop keeps extending them after this commit.
+    turn.sensitive = sorted(tools.sensitive)
+    turn.evidence = list(tools.evidence)
+    turn.blocks = list(tools.blocks)
 
 
 async def _loop(
@@ -159,6 +211,14 @@ async def _loop(
             scope, _turn = await _current(session, owner, body)
             _check_context(scope, tools)
             messages.append(await tools.invoke(session, scope, call))
+            # A stop can be served by another process. Persist only completed
+            # read results, never a card or a model's draft-in-progress.
+            async with sqlite_short_write(session):
+                scope, turn = await _current(session, owner, body)
+                _check_context(scope, tools)
+                _store_read_results(turn, tools)
+                turn.answer = partial_answer(tools, "")
+                turn.progress = [*turn.progress, "正在整理回答"]
     raise deepseek.ModelError("已达到本轮查询上限，请分开提问。")
 
 
@@ -179,9 +239,7 @@ async def _finish(
             finish(turn, "error", "门店设置或记忆已变更，请重新提问。")
             return
         finish(turn, status, answer)
-        turn.sensitive = sorted(tools.sensitive)
-        turn.evidence = tools.evidence
-        turn.blocks = tools.blocks
+        _store_read_results(turn, tools)
         if status == "done":
             for position, draft in enumerate(tools.proposals.values()):
                 session.add(create_card(turn.id, position, draft))

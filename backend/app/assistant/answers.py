@@ -84,7 +84,8 @@ def partial_answer(tools: TurnTools, error: str) -> str:
             [
                 "已核对的部分\n" + known if known else "",
                 error,
-                "本轮没有提交业务变更。" if tools.proposals else "",
+                "核对提示\n" + "\n".join(dict.fromkeys(tools.errors)) if tools.errors else "",
+                "本轮没有提交业务变更。" if error and tools.proposals else "",
             ],
         )
     )

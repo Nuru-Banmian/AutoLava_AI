@@ -64,7 +64,7 @@ export function ConversationTools({ storeName, thread, disabled, error, clear, f
           <AlertDialogTitle>清空当前对话？</AlertDialogTitle>
           <AlertDialogDescription className="leading-relaxed">
             所有设备都会清空你在「{storeName}」的聊天、图表、未确认的记忆建议和未执行的草稿，正在生成的回复也会停止。
-            已确认的 AI 记忆、已保存的台账和发票记录会保留。清空后无法恢复这段对话。
+            已确认的 AI 记忆、已保存的台账和开票记录会保留。清空后无法恢复这段对话。
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

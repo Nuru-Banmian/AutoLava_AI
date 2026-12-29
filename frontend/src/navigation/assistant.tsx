@@ -3,6 +3,7 @@ import { ArrowLeft, Sparkles } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import type { components } from "@/api/generated";
 import type { Evidence } from "@/assistant/types";
 import { useAuth } from "@/auth/AuthProvider";
 import { currentSessionScope } from "@/auth/sessionScope";
@@ -17,6 +18,12 @@ interface Source {
 
 export function validDay(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isMatch(value, "yyyy-MM-dd");
+}
+
+// Check again on the destination page because a record can be replaced during navigation.
+export function matchesInvoiceEvidence(item: Evidence | null, record: components["schemas"]["SettlementRecordResponse"]) {
+  return item?.kind === "settlement" && item.record_id === record.id && item.month === record.opening_month
+    && Boolean(item.identity) && item.identity === record.identity;
 }
 
 export function assistantSource(state: unknown, storeId: number, userId: number): Source | null {

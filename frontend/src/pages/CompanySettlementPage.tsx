@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { BackToAssistant, useAssistantEvidence } from "@/navigation/assistant";
+import { BackToAssistant, matchesInvoiceEvidence, useAssistantEvidence } from "@/navigation/assistant";
 import { useStore } from "@/stores/StoreProvider";
 
 import "./CompanySettlementPage.css";
@@ -634,8 +634,7 @@ export function CompanySettlementPage() {
     ? fromAssistant.record_id : null;
   const linkedRow = useRef<HTMLLIElement>(null);
   const target = linkedRecord && monthSummary.isSuccess && monthSummary.isFetchedAfterMount
-    ? monthSummary.data.records.find(record => record.id === linkedRecord && record.opening_month === month
-      && (!fromAssistant?.identity || record.identity === fromAssistant.identity)) : null;
+    ? monthSummary.data.records.find(record => matchesInvoiceEvidence(fromAssistant, record)) : null;
   useEffect(() => {
     if (target) linkedRow.current?.scrollIntoView({ block: "center" });
   }, [target?.id]);
