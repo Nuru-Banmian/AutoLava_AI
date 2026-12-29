@@ -2,7 +2,8 @@
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from app.assistant.answers import final_answer, partial_answer
 from app.assistant.cards import create_card
 from app.assistant.context import build_context, configuration
 from app.assistant.memory import contains_secret
+from app.assistant.settlement_match import invoice_maintenance
 from app.assistant.threads import (
     Owner,
     Scope,
@@ -27,6 +29,7 @@ from app.core.config import get_settings
 from app.core.database import end_read_transaction, sqlite_short_write
 from app.models.assistant import AssistantTurn
 from app.schemas.assistant import SendMessage, TurnKey
+from app.services.access import require_company_settlement_access
 from app.services.sessions import utc_now
 
 logger = logging.getLogger(__name__)
@@ -35,6 +38,21 @@ ActiveRuns = dict[str, tuple[str, asyncio.Event]]
 
 class NoLongerActive(Exception):
     pass
+
+
+async def _invoice_page(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> None:
+    turn.progress = ["核对发票页面权限"]
+    message = "助手不能登记、修改或删除开票记录，也不能维护结算公司。"
+    if not scope.store.is_active or not scope.store.company_settlement_enabled:
+        finish(turn, "done", message + "当前门店未启用公司结算或已归档。")
+        return
+    _, store = await require_company_settlement_access(
+        session, user_id=scope.user.id, store_id=scope.store.id
+    )
+    month = datetime.now(ZoneInfo(store.timezone)).strftime("%Y-%m")
+    turn.sensitive = ["settlement"]
+    turn.evidence = [{"kind": "settlement", "month": month, "label": "打开发票页面"}]
+    finish(turn, "done", message + "请在发票页面选择开票月份或结算公司后手动办理。")
 
 
 async def _begin(
@@ -72,6 +90,9 @@ async def _begin(
         )
         session.add(turn)
         await session.flush()
+        if invoice_maintenance(body.text):
+            await _invoice_page(session, scope, turn)
+            return None
         context = await build_context(session, scope, turn)
         return TurnTools(context, body.text, sensitive=set(turn.sensitive))
 

@@ -5,7 +5,7 @@ import { api } from "@/api/client";
 import type { components } from "@/api/generated";
 import type { AccessibleStore } from "@/api/types";
 import { loadLedgerRecord, storeLocalToday } from "@/lib/user-api";
-import { validDay } from "@/navigation/assistant";
+import { matchesInvoiceEvidence, validDay } from "@/navigation/assistant";
 import { analysisParams } from "@/navigation/business-records-return";
 import type { Evidence } from "./types";
 
@@ -30,8 +30,7 @@ export async function resolveTarget(item: Evidence, store: AccessibleStore, sign
       const result = await api<components["schemas"]["SettlementMonthResponse"]>(
         "/settlements/" + store.id + "/months/" + month, { signal },
       );
-      if (!result.records.some(record => record.id === record_id && record.opening_month === month
-        && (!identity || record.identity === identity))) {
+      if (!result.records.some(record => matchesInvoiceEvidence(item, record))) {
         return { issue: "这笔开票记录已删除或变更，无法打开原记录。请重新查询。" };
       }
     }

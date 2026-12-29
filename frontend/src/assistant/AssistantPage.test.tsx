@@ -222,7 +222,7 @@ it("clears pending tasks across devices while retaining reviewed memories until 
   open();
   await textBox();
   click("清空对话");
-  expect(screen.getByRole("alertdialog")).toHaveTextContent("已确认的 AI 记忆、已保存的台账和发票记录会保留");
+  expect(screen.getByRole("alertdialog")).toHaveTextContent("已确认的 AI 记忆、已保存的台账和开票记录会保留");
   expect(actions).toHaveLength(0);
   click("确认清空");
   await screen.findByText("今天想核对什么？");
@@ -410,6 +410,7 @@ it("does not confuse a recreated ledger or invoice with the one referenced in a 
   thread = history(message({ evidence: [
     { kind: "ledger", label: "原始台账", date, identity: "old" },
     { kind: "settlement", label: "原始发票", month: "2025-11", record_id: 9, identity: "old" },
+    { kind: "settlement", label: "缺少身份的发票", month: "2025-11", record_id: 9 },
   ] }));
   server.use(
     http.get("/api/ledger/1/" + date, () => HttpResponse.json({ date, store_id: 1, identity: "new" })),
@@ -422,6 +423,8 @@ it("does not confuse a recreated ledger or invoice with the one referenced in a 
   click("原始台账");
   await screen.findByText(/这天的记录已删除或变更/);
   click("原始发票");
+  await screen.findByText(/这笔开票记录已删除或变更/);
+  click("缺少身份的发票");
   await screen.findByText(/这笔开票记录已删除或变更/);
   expect(router.state.location.pathname).toBe("/assistant");
 });
@@ -470,6 +473,26 @@ it("opens the referenced month, marks the correct one of two otherwise identical
   expect(screen.getAllByText("罗马客户")).toHaveLength(2);
   click("返回 AI 助手");
   expect(await textBox()).toBeEnabled();
+});
+
+it("opens the original invoice page for maintenance without selecting a record", async () => {
+  thread = history(message({
+    text: "请在发票页面选择开票月份或结算公司后手动办理。",
+    evidence: [{ kind: "settlement", label: "打开发票页面", month: "2025-11" }],
+  }));
+  server.use(
+    http.get("/api/settlements/1", () => HttpResponse.json({ store_id: 1, store_name: shop.name, company_settlement_enabled: true })),
+    http.get("/api/settlements/1/companies", () => HttpResponse.json([])),
+    http.get("/api/settlements/1/months/2025-11", () => HttpResponse.json({
+      opening_month: "2025-11", records: [], daily_ledger_revenue: 0, confirmed_settlement_income: 0, pending_amount: 0, monthly_total: 0,
+    })),
+  );
+  open();
+  await textBox();
+  click("打开发票页面");
+  expect(await screen.findByLabelText("开票月份", {}, { timeout: 4000 })).toHaveValue("2025-11");
+  expect(await screen.findByRole("form", { name: "登记开票记录" })).toBeVisible();
+  expect(screen.queryByText(/助手引用/)).toBeNull();
 });
 
 it("loads earlier messages, preserves newer ones and rechecks the history window after an older card decision", async () => {

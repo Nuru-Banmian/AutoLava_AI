@@ -1,7 +1,6 @@
 """One turn's allowlisted read tools, chart snapshots and non-executable proposals."""
 
 import json
-import re
 from dataclasses import dataclass, field
 
 from fastapi import HTTPException
@@ -12,6 +11,7 @@ from app.assistant.context import RuntimeContext, json_text, model_json
 from app.assistant.deepseek import ModelError, ToolCall
 from app.assistant.memory import prepare_memory
 from app.assistant.queries import run_query
+from app.assistant.settlement_match import require_whole_payment
 from app.assistant.threads import Scope
 
 PROGRESS = {
@@ -131,12 +131,9 @@ class TurnTools:
         return {"proposal": "记忆建议待本人点击，尚未保存。"}
 
     async def _draft(self, session: AsyncSession, scope: Scope, name: str, args: dict) -> dict:
-        if name == "prepare_settlement_confirm" and re.search(
-            r"部分(?:到账|付款|款|收)|只(?:收|付|到)|一部分|一半|没收齐|未收齐|没收全|分期",
-            self.question,
-        ):
-            raise HTTPException(422, "只能确认整笔到账，部分收款请继续保留待到账状态。")
         draft = await prepare_action(session, scope.store, scope.user, name, args)
+        if name == "prepare_settlement_confirm":
+            require_whole_payment(self.question, draft)
         key = draft["payload"]["target_key"]
         if key in self.blocked:
             raise HTTPException(422, "同一对象有矛盾的要求，请先向本人澄清。")
