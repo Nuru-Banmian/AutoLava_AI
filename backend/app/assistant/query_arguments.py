@@ -76,8 +76,8 @@ class DateRange(Page):
 
 class Analysis(DateRange):
     compare: Literal["last_month", "previous_same_period"] | None = None
-    compare_start: Day | None = None
-    compare_end: Day | None = None
+    compare_start: Day | None = Field(default=None, description="对比期首日，与 compare_end 同传")
+    compare_end: Day | None = Field(default=None, description="对比期末日，与 compare_start 同传")
     group_by: Literal["summary", "day", "month", "category", "weather", "weekday"] = "summary"
 
     def baseline(self, current: Period, today: date, notes: list[str]) -> Period | None:
@@ -132,7 +132,8 @@ TOOLS = {
         Analysis,
         "经营分析、收入、对比、分类、星期、记录天气和趋势。可选 period 或 start/end，"
         "默认页面区间，无页面区间时为本月至今。compare 用 last_month 比完整上月、previous_same_period 比上月同期，"
-        "也可给 compare_start/compare_end。趋势图用 group_by=day 或 month。",
+        "两期收入对比一次传 start/end 及 compare_start/compare_end，对比图加 display=bar。"
+        "汇总已含未统计日期，趋势图用 group_by=day 或 month。",
     ),
     "query_ledger": (
         Ledger,

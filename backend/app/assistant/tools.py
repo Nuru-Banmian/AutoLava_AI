@@ -7,6 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.actions import merge_ledger_arguments, prepare_action
+from app.assistant.comparisons import comparison_reference, split_comparison, summary_reads
 from app.assistant.context import RuntimeContext, json_text, model_json
 from app.assistant.deepseek import ModelError, ToolCall
 from app.assistant.memory import prepare_memory
@@ -68,13 +69,63 @@ class TurnTools:
     inputs: dict[str, dict] = field(default_factory=dict)
     blocked: set[str] = field(default_factory=set)
     sensitive: set[str] = field(default_factory=set)
-    evidence: list = field(default_factory=list)
-    blocks: list = field(default_factory=list)
-    summaries: list[str] = field(default_factory=list)
+    reads: list[dict] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
-    results: list[dict] = field(default_factory=list)
     steps: int = 0
     used: int = 0
+
+    @property
+    def results(self) -> list[dict]:
+        return [read["data"] for read in self.reads]
+
+    @property
+    def summaries(self) -> list[str]:
+        return list(dict.fromkeys(read["summary"] for read in self.reads))
+
+    def _collect(self, key: str) -> list:
+        items = []
+        for read in self.reads:
+            _add_unique(items, read[key])
+        return items
+
+    @property
+    def blocks(self) -> list:
+        return self._collect("blocks")
+
+    @property
+    def evidence(self) -> list:
+        links = self._collect("evidence")
+        pair = comparison_reference(summary_reads(self.reads))
+        if pair:
+            # Store only the canonical dates and display alongside the analysis
+            # link. AssistantEvidence omits this internal hint on the wire.
+            for i, link in enumerate(links):
+                if link["kind"] == "analysis" and all(link[k] == pair[k] for k in ("start", "end")):
+                    links[i] = {**link, "comparison": pair}
+                    break
+        return links
+
+    def missing_comparison(self) -> dict | None:
+        if self.proposals or self.steps >= MAX_STEPS or self.used >= MAX_DATA:
+            return None
+        summaries = summary_reads(self.reads)
+        target = self.context.comparison
+        if target:
+            actual = comparison_reference(summaries)
+            if not actual or any(actual.get(k) != v for k, v in target.items()):
+                return target
+            return None
+        return split_comparison(self.question, summaries)
+
+    async def reconcile(self, session: AsyncSession, scope: Scope, pair: dict) -> None:
+        # Reuse the normal tool authorization, parameter validation and budget.
+        # Only replace superseded snapshots after a successful atomic read.
+        old = summary_reads(self.reads)
+        count = len(self.reads)
+        await self.invoke(session, scope, ToolCall("reconcile", "query_analytics", json_text(pair)))
+        if len(self.reads) > count:
+            comparison = self.reads.pop()
+            self.reads = [comparison, *(r for r in self.reads if r not in old)]
 
     async def invoke(self, session: AsyncSession, scope: Scope, call: ToolCall) -> dict:
         self.steps += 1
@@ -115,11 +166,8 @@ class TurnTools:
         if size > MAX_RESULT or self.used + size > MAX_DATA:
             raise HTTPException(422, "结果较多，请缩短查询时间或减少字段。本次明细未读完。")
         self.sensitive.update(outcome["sensitive"])
-        _add_unique(self.blocks, outcome["blocks"])
-        _add_unique(self.evidence, outcome["evidence"])
         if name != "query_rules":
-            _add_unique(self.summaries, [outcome["summary"]])
-            self.results.append(data)
+            self.reads.append(outcome)
         return data
 
     def _suggest(self, scope: Scope, args: dict) -> dict:

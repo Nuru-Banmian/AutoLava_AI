@@ -28,6 +28,11 @@ from app.services.owner import is_administrator
 QUERY_TOOLS = [tool_schema(name) for name in TOOLS]
 QUERY_GUIDE = """闲聊不查账，算术用 calculate。当前业务数据须重新查，历史快照不能代替现状。
 汇总优先 query_analytics。明确日期用 start/end（YYYY-MM-DD），否则按门店当地日历理解。
+比较收入时一次调用 query_analytics，传本期 start/end 和对比期 compare_start/compare_end，
+用 group_by=summary。对比图传 display=bar。不要把两期拆成单独查询或分开画收入构成图。
+追问提供了“上次收入对比区间”时，按其中的日期参数重新调用 query_analytics 核对最新差额。
+汇总已包含两期收入构成、经营日数和 unreported_dates 未统计日期。信息足够就直接答复，
+只有用户需要逐日明细、具体公司、发票或未统计日期超过展示上限时，才另查相应明细。
 本月至今天，上月用完整自然月，上月同期用 compare=previous_same_period。
 对比按 current 减 previous，使用 delta 和 change_percent（已是百分数）。金额为整数欧元，千位用点分隔。
 报告两段实际日期、经营日、未统计、未录入及核对建议。null 表示未知或不适用，不能补零或编造涨跌。

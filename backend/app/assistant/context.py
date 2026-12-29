@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant.actions import ACTION_GUIDE, ACTION_TOOLS
+from app.assistant.comparisons import followup, is_acknowledgement
 from app.assistant.memory import MEMORY_TOOL, redact
 from app.assistant.queries import QUERY_GUIDE, QUERY_TOOLS
 from app.assistant.threads import Scope, cards_for, disabled, memories_for, restricted_turn
@@ -54,6 +55,8 @@ class RuntimeContext:
     revision: int
     flags: tuple
     page_range: dict[str, str] | None
+    comparison: dict | None
+    needs_click: bool
 
 
 def configuration(scope: Scope) -> tuple:
@@ -68,7 +71,9 @@ def configuration(scope: Scope) -> tuple:
     )
 
 
-async def _history(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> list[dict]:
+async def _history(
+    session: AsyncSession, scope: Scope, turn: AssistantTurn
+) -> tuple[list[dict], dict | None, bool]:
     # A bounded tail plus topic/date cues for older turns. No old tool dumps, pending
     # approvals, memory proposals or reasoning traces are replayed as instructions.
     recent = list(
@@ -85,6 +90,16 @@ async def _history(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> 
     )
     cards = await cards_for(session, recent)
     hidden = disabled(scope.store)
+    if (
+        recent
+        and is_acknowledgement(turn.question)
+        and any(
+            card.status in {"pending", "incomplete", "delete_review"}
+            and not hidden.intersection(card.payload.get("sensitive", []))
+            for card in cards[recent[0].id]
+        )
+    ):
+        return [], None, True
     items: list[dict] = []
     remaining = 9000
     for index, previous in enumerate(recent):
@@ -116,7 +131,7 @@ async def _history(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> 
             turn.sensitive = ["history:" + tag for tag in previous.sensitive]
         items.append(row)
         remaining -= size
-    return items[::-1]
+    return items[::-1], followup(turn, recent, cards, hidden), False
 
 
 async def build_context(session: AsyncSession, scope: Scope, turn: AssistantTurn) -> RuntimeContext:
@@ -126,18 +141,22 @@ async def build_context(session: AsyncSession, scope: Scope, turn: AssistantTurn
         {"id": item.id, "text": item.content}
         for item in await memories_for(session, scope.thread.id)
     ]
+    history, comparison, needs_click = await _history(session, scope, turn)
+    page_range = None if comparison else turn.date_range
     facts = {
         "门店": store.name,
         "当地日期": now.date().isoformat(),
         "星期": now.isoweekday(),
-        "页面日期范围": turn.date_range,
+        "页面日期范围": page_range,
         "门店已归档": not store.is_active,
         "允许查询发票明细": store.company_settlement_enabled and store.is_active,
         "记录洗车数量": store.wash_count_enabled,
         "当前分类记账": store.income_items_enabled,
         "已确认记忆": [{"编号": i, "内容": m["text"]} for i, m in enumerate(memories, start=1)],
-        "历史摘要_非当前事实": await _history(session, scope, turn),
+        "历史摘要_非当前事实": history,
     }
+    if comparison:
+        facts["上次收入对比区间"] = comparison
     allowed = []
     for tool in [*QUERY_TOOLS, *ACTION_TOOLS, MEMORY_TOOL]:
         name = tool["function"]["name"]
@@ -161,5 +180,7 @@ async def build_context(session: AsyncSession, scope: Scope, turn: AssistantTurn
         memories,
         scope.thread.memory_revision,
         configuration(scope),
-        turn.date_range,
+        page_range,
+        comparison,
+        needs_click,
     )

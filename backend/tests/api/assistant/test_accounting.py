@@ -58,7 +58,8 @@ async def test_reconcile_then_confirm_and_requery_the_known_example(site):
     card = proposal["cards"][0]
     assert "已保存" not in proposal["text"] and card["status"] == "pending"
     assert "payload" not in card and "target_key" not in card
-    await site.send("好的", "请点确认")
+    ack = await site.send("好的")
+    assert "尚未提交" in ack["text"] and not ack["cards"]
     assert (await site.desktop.get(f"/api/ledger/1/{DAY}")).json()["is_open"] == "未统计"
     receipt = await site.decide(card, client=site.mobile)
     assert receipt["status"] == "done" and receipt["processed_at"]

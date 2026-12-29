@@ -105,6 +105,10 @@ async def _begin(
             await _invoice_page(session, scope, turn)
             return None
         context = await build_context(session, scope, turn)
+        if context.needs_click:
+            turn.progress = ["核对待确认卡片"]
+            finish(turn, "done", "尚未提交。请核对上方卡片，点击卡片上的按钮完成确认。")
+            return None
         return TurnTools(context, body.text, sensitive=set(turn.sensitive))
 
 
@@ -191,6 +195,10 @@ async def _loop(
         await end_read_transaction(session)
         reply = await _ask(tools, cancelled)
         if not reply.calls:
+            if pair := tools.missing_comparison():
+                scope, _turn = await _current(session, owner, body)
+                _check_context(scope, tools)
+                await tools.reconcile(session, scope, pair)
             return final_answer(tools, reply.text)
         messages.append(
             {
